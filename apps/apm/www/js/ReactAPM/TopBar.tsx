@@ -81,6 +81,7 @@ export default function TopBar(props: TopBarProps): ReactNode {
         <MyNav route={RouteUrls.works()} title={tr('Works')}/>
         <MyNav route={RouteUrls.people()} title={tr('People')}/>
         <MyNav route={RouteUrls.search()} title={tr('Search')}/>
+        <MyNav route={RouteUrls.tags()} title={tr('Tags')}/>
 
         <Nav.Item>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</Nav.Item>
         <MyNav route={RouteUrls.help()} title={'About/Help'}/>

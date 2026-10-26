@@ -36,6 +36,10 @@ export class RouteUrls {
     return baseUrl + '/search';
   }
 
+  static tags() {
+    return baseUrl + '/tags';
+  }
+
   static works() {
     return baseUrl + '/works';
   }

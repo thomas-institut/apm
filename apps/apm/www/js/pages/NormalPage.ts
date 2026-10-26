@@ -164,6 +164,7 @@ export class NormalPage extends ApmPage {
                 <li class="nav-item"><a class="nav-link" href="${urlGen.siteChunks()}" title="${tr('Works')}">${tr('Works')}</a></li>
                 <li class="nav-item"><a class="nav-link" href="${urlGen.sitePeople()}" title="${tr('People')}">${tr('People')}</a></li>
                 <li class="nav-item"><a class="nav-link" href="${urlGen.siteSearch()}" title="${tr('Search')}">${tr('Search')}</a></li>
+                <li class="nav-item"><a class="nav-link" href="${urlGen.siteTags()}" title="${tr('Tags')}">${tr('Tags')}</a></li>
                 <li class="nav-item">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</li>
                 <li class="nav-item"><a class="nav-link" href="${urlGen.siteHelp()}" title="About/Help">About/Help</a></li>
             </ul>

@@ -121,6 +121,10 @@ export class ApmUrlGenerator {
     return this.base + '/search';
   }
 
+  siteTags() {
+    return this.base + '/tags';
+  }
+
   siteHelp() {
     return this.base + '/help';
   }

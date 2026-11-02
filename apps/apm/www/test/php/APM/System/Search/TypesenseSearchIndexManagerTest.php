@@ -297,6 +297,107 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $this->assertSame(0, $result->deletionsPerformed);
     }
 
+    public function testExtractTagsForTable(): void
+    {
+        $tableId = 42;
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => '1-5',
+            'customApparatuses' => [
+                [
+                    'type' => 'criticus',
+                    'entries' => [
+                        [
+                            'from' => 10,
+                            'to' => 12,
+                            'lemma' => 'test lemma',
+                            'tags' => ['tag1', 'tag2'],
+                            'subEntries' => [
+                                [
+                                    'type' => 'fullCustom',
+                                    'tags' => ['tag3'],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $collationTableManager = $this->createMock(CollationTableManager::class);
+        $collationTableManager->expects($this->once())
+            ->method('getCollationTableById')
+            ->with($tableId)
+            ->willReturn($ctData);
+
+        $manager = $this->createManager(null, $collationTableManager);
+
+        $tags = $manager->extractTagsForTable($tableId);
+
+        $this->assertCount(1, $tags);
+        $this->assertSame('42', $tags[0]['table_id']);
+        $this->assertSame(10, $tags[0]['from']);
+        $this->assertSame(12, $tags[0]['to']);
+        $this->assertSame('test lemma', $tags[0]['lemma']);
+        $this->assertSame(['tag1', 'tag2', 'tag3'], $tags[0]['tags']);
+        $this->assertSame('criticus', $tags[0]['apparatus_type']);
+        $this->assertSame(5, $tags[0]['chunk_id']);
+    }
+
+    public function testGetAllExtractedTags(): void
+    {
+        $tableId = 42;
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => '1-5',
+            'customApparatuses' => [
+                [
+                    'type' => 'criticus',
+                    'entries' => [
+                        [
+                            'from' => 10,
+                            'to' => 12,
+                            'lemma' => 'test lemma',
+                            'tags' => ['tag1'],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $tableInfo = new \APM\CollationTable\TableInfo();
+        $tableInfo->id = $tableId;
+
+        $collationTableManager = $this->createMock(CollationTableManager::class);
+        $collationTableManager->expects($this->once())
+            ->method('getTablesInfo')
+            ->willReturn([$tableInfo]);
+        $collationTableManager->expects($this->exactly(2))
+            ->method('getCollationTableById')
+            ->with($tableId)
+            ->willReturn($ctData);
+
+        $manager = $this->createManager(null, $collationTableManager);
+
+        $allTags = $manager->getAllExtractedTags();
+
+        $this->assertArrayHasKey('la', $allTags);
+        $this->assertArrayHasKey('tag1', $allTags['la']);
+        $this->assertSame('tag1', $allTags['la']['tag1']['tag']);
+        $this->assertSame([], $allTags['la']['tag1']['entity_ids']);
+        $this->assertCount(1, $allTags['la']['tag1']['lemmata']);
+        $expectedLemma = [
+            'lemma' => 'test lemma',
+            'table_id' => 42,
+            'chunk_id' => 5,
+            'from' => 10,
+            'to' => 12,
+        ];
+        $this->assertSame($expectedLemma, $allTags['la']['tag1']['lemmata'][0]);
+    }
+
     private function createManager(
         ?Client $client = null,
         ?CollationTableManager $collationTableManager = null,

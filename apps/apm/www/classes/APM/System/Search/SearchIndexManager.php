@@ -145,6 +145,25 @@ interface SearchIndexManager
 
 
     /**
+     * Deletes all tag occurrences for a collation table from the search index.
+     *
+     * @param int $tableId
+     * @return void
+     */
+    public function deleteTagsFromIndex(int $tableId): void;
+
+
+    /**
+     * Updates tags for a collation table in the search index.
+     *
+     * @param int $tableId
+     * @param bool $forceUpdate
+     * @return bool
+     */
+    public function updateTagsInIndex(int $tableId, bool $forceUpdate = false): bool;
+
+
+    /**
      * Compares the index with the system and updates the index if necessary.
      *
      * Performs up to $updateCountLimit updates. If $updateCountLimit is -1, all updates are performed.

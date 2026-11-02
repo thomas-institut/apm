@@ -6,4 +6,5 @@ enum IndexType
 {
     case Transcriptions;
     case Editions;
+    case Tags;
 }

@@ -54,23 +54,23 @@ Root Folder: `apps/apm`
 
 Frontend and backend are served by PHP app:
 
-- Main PHP code: `src/www/classes`
-- API code: `src/www/classes/APM/Api`
-- Frontend-serving PHP code: `src/www/classes/APM/Site`
-- Daemon code: `src/www/classes/APM/ApmDaemon`
-- Workers code: `src/www/classes/APM/ApmWorker`
-- CLI utilities: `src/www/classes/APM/CommandLine`
-- Utility scripts: `src/www/utilities`
+- Main PHP code: `www/classes`
+- API code: `www/classes/APM/Api`
+- Frontend-serving PHP code: `www/classes/APM/Site`
+- Daemon code: `www/classes/APM/ApmDaemon`
+- Workers code: `www/classes/APM/ApmWorker`
+- CLI utilities: `www/classes/APM/CommandLine`
+- Utility scripts: `www/utilities`
 
 
 Frontend code:
 
-- JavaScript/TypeScript code: `src/www/js`
-- React SPA: `src/www/js/ReactAPM`
+- JavaScript/TypeScript code: `www/js`
+- React SPA: `www/js/ReactAPM`
 
 Node backend service:
 
-- Service code: `src/www/node-service`
+- Service code: `node-service`
 
 > **(!) Attention** when working on APM's Typescript files: some files require imports with full paths because
 they are shared with the Node backend service, which  uses a different module resolution strategy. The
@@ -93,7 +93,6 @@ docker exec -it -w /opt/apm/node-service apm-node24 node dist/apm/node-service/s
 ```
 
 If the service is already running in `apm-node24` because the user manually started it from an earlier build, first shut it down by sending it a `SIGINT` signal. Confirm that the newly started service logs `listening on http://localhost:4711`, then stop the foreground service with `Ctrl-C`.
-
 ### APE
 
 Split into separate backend and frontend:

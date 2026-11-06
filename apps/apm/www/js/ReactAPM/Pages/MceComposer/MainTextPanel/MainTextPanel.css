@@ -94,9 +94,6 @@
             top: 0.5em;
         }
 
-
-
-
         .main-text-content {
             position: relative;
             line-height: 1.8rem;
@@ -127,6 +124,19 @@
         .not-reviewed {
             background-color: #d5d3d3;
             border: 1px dotted var(--not-reviewed-color);
+        }
+
+
+        .break {
+            color: gray;
+            font-size: 0.8em;
+            vertical-align: middle;
+            text-align: center;
+            margin: 1em;
+        }
+
+        .page-break {
+            color: #dfc1c1;
         }
 
 

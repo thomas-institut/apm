@@ -41,6 +41,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
 
     const string TranscriptionIndexPrefix = 'transcriptions';
     const string EditionIndexPrefix = 'editions';
+    const string TagsIndexLanguage = 'en';
 
 
     const array LanguageCodes = ['ar', 'he', 'la'];
@@ -322,6 +323,9 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
 
     private function getIndexName(IndexType $indexType, string $langCode): string
     {
+        if ($indexType === IndexType::Tags) {
+            return $this->getIndexPrefix($indexType);
+        }
         if ($langCode === 'jrb') {
             $langCode = 'he';
         }
@@ -485,11 +489,14 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
     {
         $client = $this->getTypesenseClient();
 
-        foreach (self::LanguageCodes as $langCode) {
-            $indexName = $this->getIndexName($indexType, $langCode);
+        foreach ($this->getIndexNamesToDelete($indexType) as $indexName) {
             if ($client->collections[$indexName]->exists()) {
                 $client->collections[$indexName]->delete();
             }
+        }
+
+        foreach ($this->getIndexLanguages($indexType) as $langCode) {
+            $indexName = $this->getIndexName($indexType, $langCode);
             $client->collections->create($this->getIndexSchema($indexType, $langCode));
             $this->logger->info("Typesense index '$indexName' created");
         }
@@ -653,7 +660,6 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                 $done = $this->updateTagInIndex($item['tag'], $item['lang'], $item['entity_ids'], $item['lemmata']);
             }
             if ($done) {
-                $updatesNeeded++;
                 $updatesPerformed++;
             } else {
                 $updatesNeeded--;
@@ -674,7 +680,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
         $keys = [];
         foreach ($items as $item) {
             if ($indexType === IndexType::Tags) {
-                $key = $item['lang'] . ':' . $item['tag'];
+                $key = $item['tag'];
             } else {
                 $key = ($indexType === IndexType::Editions)
                     ? (string)$item['tableId']
@@ -701,9 +707,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
         foreach ($this->getAllIndexedDocuments($indexType, $identityField) as $indexedDocument) {
             $document = $indexedDocument['document'];
             if ($indexType === IndexType::Tags) {
-                $prefix = $this->getIndexPrefix(IndexType::Tags) . '_';
-                $langCode = str_replace($prefix, '', $indexedDocument['index']);
-                $key = $langCode . ':' . ($document['tag'] ?? '');
+                $key = $document['tag'] ?? '';
             } else {
                 $key = ($indexType === IndexType::Editions)
                     ? (string)($document['table_id'] ?? '')
@@ -790,15 +794,13 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
 
         if ($indexType === IndexType::Tags) {
             $allTags = $this->getAllExtractedTags();
-            foreach ($allTags as $langCode => $tags) {
-                foreach ($tags as $tagInfo) {
-                    $items[] = [
-                        'tag' => $tagInfo['tag'],
-                        'entity_ids' => $tagInfo['entity_ids'],
-                        'lemmata' => $tagInfo['lemmata'],
-                        'lang' => $langCode,
-                    ];
-                }
+            foreach ($allTags as $tagInfo) {
+                $items[] = [
+                    'tag' => $tagInfo['tag'],
+                    'entity_ids' => $tagInfo['entity_ids'],
+                    'lemmata' => $tagInfo['lemmata'],
+                    'lang' => self::TagsIndexLanguage,
+                ];
             }
             return $items;
         }
@@ -1132,8 +1134,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             return '';
         }
 
-        $editionWitnessIndex = $ctData['witnessOrder'][0] ?? null;
-        $tokens = $editionWitnessIndex === null ? [] : ($ctData['witnesses'][$editionWitnessIndex]['tokens'] ?? []);
+        $tokens = $this->getEditionTokens($ctData);
         $text = '';
         foreach ($tokens as $token) {
             if (($token['tokenType'] ?? null) !== 'empty') {
@@ -1142,6 +1143,48 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
         }
 
         return $text;
+    }
+
+    /**
+     * Gets the edition witness tokens from collation table data.
+     *
+     * @param array<string, mixed> $ctData
+     * @return array<int, array<string, mixed>>
+     */
+    private function getEditionTokens(array $ctData): array
+    {
+        $editionWitnessIndex = $ctData['editionWitnessIndex'] ?? ($ctData['witnessOrder'][0] ?? null);
+        if (!is_int($editionWitnessIndex)) {
+            return [];
+        }
+
+        $tokens = $ctData['witnesses'][$editionWitnessIndex]['tokens'] ?? [];
+        return is_array($tokens) ? $tokens : [];
+    }
+
+    /**
+     * Gets plain text from an inclusive token range in the edition witness.
+     *
+     * @param array<string, mixed> $ctData
+     */
+    private function getEditionTokenRangeText(array $ctData, int $from, int $to): string
+    {
+        if ($from < 0 || $to < $from) {
+            return '';
+        }
+
+        $lemmaParts = [];
+        foreach (array_slice($this->getEditionTokens($ctData), $from, $to - $from + 1) as $token) {
+            if (($token['tokenType'] ?? null) === 'empty') {
+                continue;
+            }
+            $text = trim((string)($token['text'] ?? ''));
+            if ($text !== '') {
+                $lemmaParts[] = $text;
+            }
+        }
+
+        return implode(' ', $lemmaParts);
     }
 
     /**
@@ -1172,8 +1215,41 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
     {
         return array_map(
             fn(string $language): string => $this->getIndexName($indexType, $language),
-            self::LanguageCodes
+            $this->getIndexLanguages($indexType)
         );
+    }
+
+    /**
+     * Returns the language suffixes used for the collections of an index type.
+     *
+     * Tags are normalized English labels, independent from the language of the
+     * collation table where they were added.
+     *
+     * @return string[]
+     */
+    private function getIndexLanguages(IndexType $indexType): array
+    {
+        if ($indexType === IndexType::Tags) {
+            return [self::TagsIndexLanguage];
+        }
+        return self::LanguageCodes;
+    }
+
+    /**
+     * Returns all collection names that may exist for an index type.
+     *
+     * @return string[]
+     */
+    private function getIndexNamesToDelete(IndexType $indexType): array
+    {
+        if ($indexType === IndexType::Tags) {
+            $legacyNames = array_map(
+                fn(string $language): string => $this->getIndexPrefix($indexType) . '_' . $language,
+                array_values(array_unique(array_merge(self::LanguageCodes, [self::TagsIndexLanguage])))
+            );
+            return array_values(array_unique(array_merge($legacyNames, [$this->getIndexPrefix($indexType)])));
+        }
+        return $this->getIndexNames($indexType);
     }
 
     /**
@@ -1226,8 +1302,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             return null;
         }
 
-        $editionWitnessIndex = $ctData['witnessOrder'][0];
-        $tokens = $ctData['witnesses'][$editionWitnessIndex]['tokens'];
+        $tokens = $this->getEditionTokens($ctData);
         $versionInfo = $this->collationTableManager->getCollationTableVersionManager()->getCollationTableVersionInfo($tableId);
         $currentVersion = end($versionInfo);
         $editorId = $currentVersion->authorTid;
@@ -1418,9 +1493,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             return true;
         }
 
-        $langVal = $ctData['lang'] ?? 1;
-        $langCode = is_int($langVal) ? ($this->languageManager->getLanguageCode($langVal) ?? 'la') : (is_string($langVal) ? $langVal : 'la');
-        $indexName = $this->getIndexName(IndexType::Tags, $langCode);
+        $indexName = $this->getIndexName(IndexType::Tags, self::TagsIndexLanguage);
 
         // Group the new occurrences by tag name
         $groupedNewOccurrences = [];
@@ -1481,6 +1554,69 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
     }
 
     /**
+     * Deletes a single tag document from the tags index.
+     *
+     * @throws SearchManagerException
+     */
+    public function deleteTagFromIndex(string $tag): bool
+    {
+        $indexedTag = $this->getIndexedTag($tag);
+        if ($indexedTag === null) {
+            return false;
+        }
+
+        return $this->deleteIndexedDocuments(
+            [
+                [
+                    'index' => $this->getIndexName(IndexType::Tags, self::TagsIndexLanguage),
+                    'document' => $indexedTag,
+                ],
+            ],
+            null,
+            'tag',
+            $tag
+        ) > 0;
+    }
+
+    /**
+     * Retrieves a single tag document from the tags index.
+     */
+    public function getIndexedTag(string $tag): ?array
+    {
+        $docId = md5($tag);
+        $indexName = $this->getIndexName(IndexType::Tags, self::TagsIndexLanguage);
+
+        try {
+            return $this->getTypesenseClient()->collections[$indexName]->documents[$docId]->retrieve();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Gets one tag from the currently extracted source data.
+     *
+     * @return array{tag: string, entity_ids: int[], lemmata: array<int, array{lemma: string, table_id: int, chunk_id: int, from: int, to: int}>}|null
+     */
+    public function getExtractedTag(string $tag): ?array
+    {
+        return $this->getAllExtractedTags()[$tag] ?? null;
+    }
+
+    /**
+     * Updates one tag document from the currently extracted source data.
+     */
+    public function updateExtractedTagInIndex(string $tag): bool
+    {
+        $tagInfo = $this->getExtractedTag($tag);
+        if ($tagInfo === null) {
+            return false;
+        }
+
+        return $this->updateTagInIndex($tag, self::TagsIndexLanguage, $tagInfo['entity_ids'], $tagInfo['lemmata']);
+    }
+
+    /**
      * Updates a single tag in the search index with the provided language, entity IDs, and lemmata.
      *
      * @param string $tag
@@ -1523,9 +1659,9 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
     }
 
     /**
-     * Extracts and aggregates tag data across all collation tables, grouped by language code and tag name.
+     * Extracts and aggregates tag data across all collation tables, grouped by tag name.
      *
-     * @return array<string, array<string, array{tag: string, entity_ids: int[], lemmata: array<int, array{0: string, 1: int, 2: int, 3: int, 4: int}>}>>
+     * @return array<string, array{tag: string, entity_ids: int[], lemmata: array<int, array{lemma: string, table_id: int, chunk_id: int, from: int, to: int}>}>
      */
     public function getAllExtractedTags(): array
     {
@@ -1535,8 +1671,6 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             if ($ctData === null || ($ctData['archived'] ?? false)) {
                 continue;
             }
-            $langVal = $ctData['lang'] ?? 1;
-            $langCode = is_int($langVal) ? ($this->languageManager->getLanguageCode($langVal) ?? 'la') : (is_string($langVal) ? $langVal : 'la');
 
             $tagsData = $this->extractTagsForTable($tableInfo->id);
             foreach ($tagsData as $data) {
@@ -1551,17 +1685,14 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                     if ($tag === '') {
                         continue;
                     }
-                    if (!isset($allTags[$langCode])) {
-                        $allTags[$langCode] = [];
-                    }
-                    if (!isset($allTags[$langCode][$tag])) {
-                        $allTags[$langCode][$tag] = [
+                    if (!isset($allTags[$tag])) {
+                        $allTags[$tag] = [
                             'tag' => $tag,
                             'entity_ids' => [],
                             'lemmata' => [],
                         ];
                     }
-                    $allTags[$langCode][$tag]['lemmata'][] = [
+                    $allTags[$tag]['lemmata'][] = [
                         'lemma' => $lemma,
                         'table_id' => $tableId,
                         'chunk_id' => $chunkId,
@@ -1629,11 +1760,16 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
 
                 $tags = array_values(array_unique($tags));
                 if (count($tags) > 0) {
+                    $from = (int)($entry['from'] ?? -1);
+                    $to = (int)($entry['to'] ?? -1);
                     $lemma = $this->convertCompactFmtTextToString($entry['lemma'] ?? '');
+                    if ($lemma === '') {
+                        $lemma = $this->getEditionTokenRangeText($ctData, $from, $to);
+                    }
                     $results[] = [
                         'table_id' => (string)$tableId,
-                        'from' => (int)($entry['from'] ?? -1),
-                        'to' => (int)($entry['to'] ?? -1),
+                        'from' => $from,
+                        'to' => $to,
                         'lemma' => $lemma,
                         'tags' => $tags,
                         'apparatus_type' => $apparatusType,
@@ -1658,17 +1794,44 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             return $fmtText;
         }
         if (is_array($fmtText)) {
+            if (isset($fmtText['text']) && (is_string($fmtText['text']) || is_numeric($fmtText['text']))) {
+                return (string)$fmtText['text'];
+            }
+
+            foreach (['items', 'contents', 'children'] as $textItemsKey) {
+                if (isset($fmtText[$textItemsKey]) && (is_array($fmtText[$textItemsKey]) || is_object($fmtText[$textItemsKey]))) {
+                    return $this->convertCompactFmtTextToString($fmtText[$textItemsKey]);
+                }
+            }
+
+            if (!array_is_list($fmtText)) {
+                return '';
+            }
+
             $result = '';
             foreach ($fmtText as $item) {
                 if (is_string($item)) {
                     $result .= $item;
-                } elseif (is_array($item) && isset($item['text'])) {
-                    $result .= $item['text'];
-                } elseif (is_object($item) && isset($item->text)) {
-                    $result .= $item->text;
+                } elseif (is_numeric($item)) {
+                    $result .= (string)$item;
+                } elseif (is_array($item) || is_object($item)) {
+                    $result .= $this->convertCompactFmtTextToString($item);
                 }
             }
             return trim($result);
+        }
+        if (is_object($fmtText)) {
+            if (isset($fmtText->text) && (is_string($fmtText->text) || is_numeric($fmtText->text))) {
+                return (string)$fmtText->text;
+            }
+
+            foreach (['items', 'contents', 'children'] as $textItemsKey) {
+                if (isset($fmtText->$textItemsKey) && (is_array($fmtText->$textItemsKey) || is_object($fmtText->$textItemsKey))) {
+                    return $this->convertCompactFmtTextToString($fmtText->$textItemsKey);
+                }
+            }
+
+            return '';
         }
         return '';
     }

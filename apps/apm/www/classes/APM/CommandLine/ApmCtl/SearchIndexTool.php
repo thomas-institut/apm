@@ -112,6 +112,11 @@ class SearchIndexTool implements MultiToolCliUtility
         $searchManager = $this->getSearchManager();
         $searchManager->resetIndex($indexType);
 
+        if ($indexType === IndexType::Tags && $searchManager instanceof \APM\System\Search\TypesenseSearchIndexManager) {
+            $this->buildTagsIndex($searchManager, $absStart);
+            return;
+        }
+
         if ($indexType === IndexType::Transcriptions) {
             // get a list of all docIDs in the sql-database
             $docIds = $this->getEntitySystem()->getAllEntitiesForType(Entity::tDocument);
@@ -140,6 +145,56 @@ class SearchIndexTool implements MultiToolCliUtility
         printf("Done in %.2f minutes, %.2f secs/update\n",
             $elapsedTime / 60, $result->updatesPerformed !== 0 ? $elapsedTime / $result->updatesPerformed : 0);
 
+    }
+
+    private function buildTagsIndex(\APM\System\Search\TypesenseSearchIndexManager $searchManager, float $absStart): void
+    {
+        print "Index: tags\n";
+        $allTags = $searchManager->getAllExtractedTags();
+        $totalTags = count($allTags);
+        printf("Found %d tags to index\n\n", $totalTags);
+
+        $indexedTags = 0;
+        $failedTags = 0;
+        $tagNumber = 0;
+        foreach ($allTags as $tagInfo) {
+            $tagNumber++;
+            $tag = (string)$tagInfo['tag'];
+            $lemmataCount = count($tagInfo['lemmata']);
+            $done = $searchManager->updateTagInIndex($tag, 'en', $tagInfo['entity_ids'], $tagInfo['lemmata']);
+            if ($done) {
+                $indexedTags++;
+            } else {
+                $failedTags++;
+            }
+
+            printf(
+                "[%d/%d] %s (%d %s)%s\n",
+                $tagNumber,
+                $totalTags,
+                $this->formatTagForTerminal($tag),
+                $lemmataCount,
+                $lemmataCount === 1 ? 'lemma' : 'lemmata',
+                $done ? '' : ' FAILED'
+            );
+        }
+
+        $elapsedTime = time() - $absStart;
+        printf(
+            "\nDone: %d tags indexed, %d failed, 0 orphaned deleted in %.2f minutes\n",
+            $indexedTags,
+            $failedTags,
+            $elapsedTime / 60
+        );
+    }
+
+    private function formatTagForTerminal(string $tag): string
+    {
+        $tag = trim((string)preg_replace('/\s+/', ' ', $tag));
+        if (strlen($tag) <= 80) {
+            return $tag;
+        }
+        return substr($tag, 0, 77) . '...';
     }
 
     private function updateIndex(IndexType $indexType, int $limit): void
@@ -179,9 +234,9 @@ class SearchIndexTool implements MultiToolCliUtility
 Search index tool usage:
   build tx|ed|tg: completely re-builds the search indices
   update tx|ed|tg [<limit>]: updates the index, use <limit> to limit the number of updates, if not present or -1 all updates are done
-  update-item ed <tableId> | tx <docId:page:col> | tx <pageId:col>: updates a single item in the index
-  remove-item ed <tableId>| tx <docId:page:col> | tx <pageId:col>: removes a single item from the index
-  show-item ed <tableId> | tx <docId:page:col> | tx <pageId:col>: shows a single item from the index
+  update-item ed <tableId> | tx <docId:page:col> | tx <pageId:col> | tg <tag>: updates a single item in the index
+  remove-item ed <tableId>| tx <docId:page:col> | tx <pageId:col> | tg <tag>: removes a single item from the index
+  show-item ed <tableId> | tx <docId:page:col> | tx <pageId:col> | tg <tag>: shows a single item from the index
   dump-tags: extracts and dumps all tag data that would be indexed on a build
 
   tx = transcriptions
@@ -250,6 +305,10 @@ END;
                 break;
 
             case self::CmdUpdateItem:
+                if (!isset($argv[3])) {
+                    CliToolBox::printStdErr("Missing item identifier");
+                    return 1;
+                }
                 if ($this->indexType === IndexType::Transcriptions) {
                     [$docId, $pageNumber, $column] = $this->getDocPageColumnFromArg($argv[3]);
                     if ($docId === null) {
@@ -257,14 +316,35 @@ END;
                         return 1;
                     }
                     $this->searchManager->updateTranscriptionInIndex($docId, $pageNumber, $column);
+                } elseif ($this->indexType === IndexType::Tags) {
+                    $this->updateTagItem($argv[3]);
                 } else {
                     $this->logger->warning("Update item not implemented for index type {$this->indexType->name}");
                 }
                 break;
 
             case self::CmdShowItem:
+                if (!isset($argv[3])) {
+                    CliToolBox::printStdErr("Missing item identifier");
+                    return 1;
+                }
+                if ($this->indexType === IndexType::Tags) {
+                    $this->showTagItem($argv[3]);
+                } else {
+                    print "Not implemented yet\n";
+                }
+                break;
+
             case self::CmdRemoveItem:
-                print "Not implemented yet\n";
+                if (!isset($argv[3])) {
+                    CliToolBox::printStdErr("Missing item identifier");
+                    return 1;
+                }
+                if ($this->indexType === IndexType::Tags) {
+                    $this->removeTagItem($argv[3]);
+                } else {
+                    print "Not implemented yet\n";
+                }
                 break;
 
             default:
@@ -273,6 +353,84 @@ END;
         }
 
         return 0;
+    }
+
+    private function updateTagItem(string $tag): void
+    {
+        $searchManager = $this->getTagSearchManager();
+        if ($searchManager === null) {
+            return;
+        }
+
+        $tagInfo = $searchManager->getExtractedTag($tag);
+        if ($tagInfo === null) {
+            printf("Tag '%s' not found in extracted tag data\n", $tag);
+            return;
+        }
+
+        if ($searchManager->updateTagInIndex($tag, 'en', $tagInfo['entity_ids'], $tagInfo['lemmata'])) {
+            printf("Updated tag '%s' (%d %s)\n", $tag, count($tagInfo['lemmata']), count($tagInfo['lemmata']) === 1 ? 'lemma' : 'lemmata');
+            return;
+        }
+
+        printf("Failed to update tag '%s'\n", $tag);
+    }
+
+    private function removeTagItem(string $tag): void
+    {
+        $searchManager = $this->getTagSearchManager();
+        if ($searchManager === null) {
+            return;
+        }
+
+        if ($searchManager->deleteTagFromIndex($tag)) {
+            printf("Removed tag '%s' from index\n", $tag);
+            return;
+        }
+
+        printf("Tag '%s' not found in index\n", $tag);
+    }
+
+    private function showTagItem(string $tag): void
+    {
+        $searchManager = $this->getTagSearchManager();
+        if ($searchManager === null) {
+            return;
+        }
+
+        $tagInfo = $searchManager->getIndexedTag($tag);
+        if ($tagInfo === null) {
+            printf("Tag '%s' not found in index\n", $tag);
+            return;
+        }
+
+        $this->printTagInfo($tag, $tagInfo);
+    }
+
+    private function getTagSearchManager(): ?\APM\System\Search\TypesenseSearchIndexManager
+    {
+        $searchManager = $this->getSearchManager();
+        if (!$searchManager instanceof \APM\System\Search\TypesenseSearchIndexManager) {
+            print "Error: Search index manager is not an instance of TypesenseSearchIndexManager\n";
+            return null;
+        }
+        return $searchManager;
+    }
+
+    private function printTagInfo(string $tag, array $tagInfo): void
+    {
+        printf("Tag: '%s'\n", $tag);
+        printf("  Entity IDs: [%s]\n", implode(', ', $tagInfo['entity_ids'] ?? []));
+        $lemmata = $tagInfo['lemmata'] ?? [];
+        printf("  Lemmata: %d\n", count($lemmata));
+        foreach ($lemmata as $lemmaEntry) {
+            $lemma = $lemmaEntry['lemma'] ?? ($lemmaEntry[0] ?? '');
+            $tableId = $lemmaEntry['table_id'] ?? ($lemmaEntry[1] ?? 0);
+            $chunkId = $lemmaEntry['chunk_id'] ?? ($lemmaEntry[2] ?? 0);
+            $from = $lemmaEntry['from'] ?? ($lemmaEntry[3] ?? 0);
+            $to = $lemmaEntry['to'] ?? ($lemmaEntry[4] ?? 0);
+            printf("    - [Lemma: '%s', Table ID: %d, Chunk ID: %d, From: %d, To: %d]\n", $lemma, $tableId, $chunkId, $from, $to);
+        }
     }
 
     /**
@@ -320,24 +478,22 @@ END;
         $allTags = $searchManager->getAllExtractedTags();
         $totalTagsCount = 0;
 
-        foreach ($allTags as $langCode => $tags) {
-            printf("\nLanguage Index: '%s'\n", $langCode);
-            print str_repeat("=", 80) . "\n";
-            foreach ($tags as $tag => $tagInfo) {
-                $totalTagsCount++;
-                printf("Tag: '%s'\n", $tag);
-                printf("  Entity IDs: [%s]\n", implode(', ', $tagInfo['entity_ids']));
-                print "  Lemmata:\n";
-                foreach ($tagInfo['lemmata'] as $lemmaEntry) {
-                    $lemma = $lemmaEntry['lemma'] ?? ($lemmaEntry[0] ?? '');
-                    $tableId = $lemmaEntry['table_id'] ?? ($lemmaEntry[1] ?? 0);
-                    $chunkId = $lemmaEntry['chunk_id'] ?? ($lemmaEntry[2] ?? 0);
-                    $from = $lemmaEntry['from'] ?? ($lemmaEntry[3] ?? 0);
-                    $to = $lemmaEntry['to'] ?? ($lemmaEntry[4] ?? 0);
-                    printf("    - [Lemma: '%s', Table ID: %d, Chunk ID: %d, From: %d, To: %d]\n", $lemma, $tableId, $chunkId, $from, $to);
-                }
-                print "\n";
+        print "\nTag Index: 'tags'\n";
+        print str_repeat("=", 80) . "\n";
+        foreach ($allTags as $tag => $tagInfo) {
+            $totalTagsCount++;
+            printf("Tag: '%s'\n", $tag);
+            printf("  Entity IDs: [%s]\n", implode(', ', $tagInfo['entity_ids']));
+            print "  Lemmata:\n";
+            foreach ($tagInfo['lemmata'] as $lemmaEntry) {
+                $lemma = $lemmaEntry['lemma'] ?? ($lemmaEntry[0] ?? '');
+                $tableId = $lemmaEntry['table_id'] ?? ($lemmaEntry[1] ?? 0);
+                $chunkId = $lemmaEntry['chunk_id'] ?? ($lemmaEntry[2] ?? 0);
+                $from = $lemmaEntry['from'] ?? ($lemmaEntry[3] ?? 0);
+                $to = $lemmaEntry['to'] ?? ($lemmaEntry[4] ?? 0);
+                printf("    - [Lemma: '%s', Table ID: %d, Chunk ID: %d, From: %d, To: %d]\n", $lemma, $tableId, $chunkId, $from, $to);
             }
+            print "\n";
         }
 
         printf("\nExtraction finished. Total consolidated unique tags: %d\n", $totalTagsCount);

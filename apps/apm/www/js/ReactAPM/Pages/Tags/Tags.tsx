@@ -13,32 +13,47 @@ type IndexedTag = {
     chunk_id: number;
     from: number;
     to: number;
+    title?: string;
+    apparatus_type?: string;
   }>;
 };
 
-// get instance of TagEditor to color tags correctly
-const tagEditor = Object.create(TagEditor.prototype) as TagEditor;
+// Reuse TagEditor's palette and active-state methods without rendering a second widget.
+const createTagEditorAdapter = (): TagEditor => {
+  const tagEditor = Object.create(TagEditor.prototype) as TagEditor;
+  Object.assign(tagEditor, {
+    activeTags: new Set<string>(),
+    options: {containerIdPrefix: 'tags-page'},
+  });
+  return tagEditor;
+};
 
-const getTagStyle = (tag: string): React.CSSProperties => {
+const getTagStyle = (tag: string, isActive: boolean, tagEditor: TagEditor): React.CSSProperties => {
   const palette = tagEditor.getTagColorPalette(tag);
   return {
     display: 'inline-block',
-    backgroundColor: palette.chipBackground,
-    fontSize: '0.9em',
-    border: `1px solid ${palette.chipBorder}`,
+    backgroundColor: isActive ? palette.chipActiveBackground : palette.chipBackground,
+    fontSize: isActive ? '1.05em' : '1em',
+    fontWeight: isActive ? 600 : 400,
+    transform: isActive ? 'scale(1.05)' : 'scale(1)',
+    position: 'relative',
+    zIndex: isActive ? 1 : 'auto',
+    border: `${isActive ? '2px' : '1px'} solid ${isActive ? palette.chipActiveBorder : palette.chipBorder}`,
     borderRadius: '3px',
-    padding: '2px 5px',
+    padding: '3px 7px',
     margin: '3px 4px',
     lineHeight: '1.05',
     verticalAlign: 'middle',
-    color: palette.chipText,
-    cursor: 'default',
+    color: isActive ? palette.chipActiveText : palette.chipText,
+    cursor: 'pointer',
     userSelect: 'none'
   };
 };
 
 export default function TagsPage() {
   const [filter, setFilter] = useState('');
+  const [selectedTagName, setSelectedTagName] = useState<string | null>(null);
+  const [tagEditor] = useState(createTagEditorAdapter);
   const [tags, setTags] = useState<IndexedTag[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -101,6 +116,26 @@ export default function TagsPage() {
     return sortedTags.filter(tag => tag.tag.toLowerCase().includes(trimmedFilter));
   }, [sortedTags, filter]);
 
+  const selectedTag = tags.find(tag => tag.tag === selectedTagName) ?? null;
+
+  const handleFilterChange = (nextFilter: string): void => {
+    setFilter(nextFilter);
+    const trimmedFilter = nextFilter.trim().toLowerCase();
+    if (selectedTagName && !selectedTagName.toLowerCase().includes(trimmedFilter)) {
+      tagEditor.setTagActivationStatus(selectedTagName, false);
+      setSelectedTagName(null);
+    }
+  };
+
+  const handleTagClick = (tag: string): void => {
+    const isActive = tagEditor.isActiveTag(tag);
+    if (selectedTagName && selectedTagName !== tag) {
+      tagEditor.setTagActivationStatus(selectedTagName, false);
+    }
+    tagEditor.setTagActivationStatus(tag, !isActive);
+    setSelectedTagName(isActive ? null : tag);
+  };
+
   return (
     <NormalPageContainer>
       <div style={{ padding: '1em' }}>
@@ -122,16 +157,22 @@ export default function TagsPage() {
                 placeholder="Filter"
                 aria-label="Filter tags"
                 value={filter}
-                onChange={(e) => setFilter(e.target.value)}
+                onChange={(e) => handleFilterChange(e.target.value)}
                 style={{ maxWidth: '200px' }}
               />
             </Form.Group>
 
             <div style={{ lineHeight: '2' }}>
               {filteredTags.map(({tag}) => (
-                <span key={tag} style={getTagStyle(tag)}>
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={selectedTagName === tag}
+                  onClick={() => handleTagClick(tag)}
+                  style={getTagStyle(tag, tagEditor.isActiveTag(tag), tagEditor)}
+                >
                   {tag}
-                </span>
+                </button>
               ))}
               {filteredTags.length === 0 && (
                 <div className="text-muted" style={{ marginTop: '10px' }}>
@@ -139,6 +180,31 @@ export default function TagsPage() {
                 </div>
               )}
             </div>
+
+            {selectedTag && (
+              <section aria-label={`${selectedTag.tag} details`} style={{ marginTop: '1em' }}>
+                {selectedTag.entity_ids.length > 0 && (
+                  <ul>
+                    {selectedTag.entity_ids.map(entityId => (
+                      <li key={entityId}>{entityId}</li>
+                    ))}
+                  </ul>
+                )}
+
+                {selectedTag.lemmata.length > 0 && (
+                  <ul>
+                    {selectedTag.lemmata.map(lemma => (
+                      <li key={`${lemma.lemma}-${lemma.table_id}-${lemma.chunk_id}-${lemma.from}-${lemma.to}`}>
+                        <a href={urlGen.siteChunkEdition(lemma.table_id)} target="_blank" rel="noopener noreferrer">
+                          {lemma.lemma}
+                        </a>
+                        {' '}({lemma.title?.trim() || 'No Title'}, Table ID: {lemma.table_id}, Chunk: {lemma.chunk_id})
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
           </>
         )}
       </div>

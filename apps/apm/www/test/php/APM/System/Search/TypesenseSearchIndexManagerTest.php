@@ -13,6 +13,7 @@ use APM\System\LanguageManager;
 use APM\System\Lemmatizer\LemmatizerInterface;
 use APM\System\Search\Exception\SearchManagerException;
 use APM\System\Transcription\TranscriptionManager;
+use APM\System\Work\WorkData;
 use APM\System\Work\WorkManager;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -221,6 +222,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
             'type' => 'edition',
             'lang' => 'la',
             'chunkId' => '1-5',
+            'title' => 'Edition title',
             'customApparatuses' => [
                 [
                     'type' => 'criticus',
@@ -279,6 +281,8 @@ class TypesenseSearchIndexManagerTest extends TestCase
                         'chunk_id' => 5,
                         'from' => 10,
                         'to' => 12,
+                        'title' => 'Edition title',
+                        'apparatus_type' => 'criticus',
                     ],
                 ],
             ]);
@@ -475,6 +479,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
             'type' => 'edition',
             'lang' => 'la',
             'chunkId' => '1-5',
+            'title' => 'Edition title',
             'customApparatuses' => [
                 [
                     'type' => 'criticus',
@@ -514,6 +519,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $this->assertSame(['tag1', 'tag2', 'tag3'], $tags[0]['tags']);
         $this->assertSame('criticus', $tags[0]['apparatus_type']);
         $this->assertSame(5, $tags[0]['chunk_id']);
+        $this->assertSame('Edition title', $tags[0]['title']);
     }
 
     public function testExtractTagsForTableConvertsNestedLemmaText(): void
@@ -523,6 +529,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
             'type' => 'edition',
             'lang' => 'la',
             'chunkId' => '1-5',
+            'title' => 'Edition title',
             'customApparatuses' => [
                 [
                     'type' => 'criticus',
@@ -571,6 +578,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
             'type' => 'edition',
             'lang' => 'he',
             'chunkId' => '1-5',
+            'title' => 'Edition title',
             'editionWitnessIndex' => 1,
             'witnesses' => [
                 [
@@ -631,6 +639,49 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $this->assertSame('tagged lemma', $tags[0]['lemma']);
     }
 
+    public function testExtractTagsForTableUsesWorkTitleWhenTableTitleIsEmpty(): void
+    {
+        $tableId = 42;
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => 'dare-5',
+            'title' => ' ',
+            'customApparatuses' => [[
+                'type' => 'criticus',
+                'entries' => [[
+                    'from' => 1,
+                    'to' => 2,
+                    'lemma' => 'tagged lemma',
+                    'tags' => ['tag1'],
+                ]],
+            ]],
+        ];
+
+        $collationTableManager = $this->createMock(CollationTableManager::class);
+        $collationTableManager->expects($this->once())
+            ->method('getCollationTableById')
+            ->with($tableId)
+            ->willReturn($ctData);
+
+        $workData = new WorkData();
+        $workData->title = 'Work title';
+        $workManager = $this->createMock(WorkManager::class);
+        $workManager->expects($this->once())
+            ->method('getWorkDataByDareId')
+            ->with('dare')
+            ->willReturn($workData);
+
+        $manager = $this->createManager(
+            collationTableManager: $collationTableManager,
+            workManager: $workManager
+        );
+
+        $tags = $manager->extractTagsForTable($tableId);
+
+        $this->assertSame('Work title', $tags[0]['title']);
+    }
+
     public function testGetAllExtractedTags(): void
     {
         $tableId = 42;
@@ -638,6 +689,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
             'type' => 'edition',
             'lang' => 'la',
             'chunkId' => '1-5',
+            'title' => 'Edition title',
             'customApparatuses' => [
                 [
                     'type' => 'criticus',
@@ -679,6 +731,8 @@ class TypesenseSearchIndexManagerTest extends TestCase
             'chunk_id' => 5,
             'from' => 10,
             'to' => 12,
+            'title' => 'Edition title',
+            'apparatus_type' => 'criticus',
         ];
         $this->assertSame($expectedLemma, $allTags['tag1']['lemmata'][0]);
     }
@@ -741,6 +795,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
             'type' => 'edition',
             'lang' => 'la',
             'chunkId' => '1-5',
+            'title' => 'Edition title',
             'customApparatuses' => [
                 [
                     'type' => 'criticus',
@@ -787,6 +842,8 @@ class TypesenseSearchIndexManagerTest extends TestCase
                         'chunk_id' => 5,
                         'from' => 10,
                         'to' => 12,
+                        'title' => 'Edition title',
+                        'apparatus_type' => 'criticus',
                     ],
                 ],
             ]);
@@ -806,7 +863,8 @@ class TypesenseSearchIndexManagerTest extends TestCase
         ?Client $client = null,
         ?CollationTableManager $collationTableManager = null,
         ?ApmEntitySystemInterface $entitySystem = null,
-        ?SystemMainDataCache $cache = null
+        ?SystemMainDataCache $cache = null,
+        ?WorkManager $workManager = null
     ): TypesenseSearchIndexManager
     {
         return new TypesenseSearchIndexManager(
@@ -817,7 +875,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
             $this->createStub(TranscriptionManager::class),
             $entitySystem ?? $this->createStub(ApmEntitySystemInterface::class),
             $collationTableManager ?? $this->createStub(CollationTableManager::class),
-            $this->createStub(WorkManager::class),
+            $workManager ?? $this->createStub(WorkManager::class),
             $this->createStub(LemmatizerInterface::class),
             $this->createStub(LanguageManager::class),
         );

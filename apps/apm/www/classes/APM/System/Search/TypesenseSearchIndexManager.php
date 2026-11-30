@@ -1516,6 +1516,8 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                     'chunk_id' => $chunkId,
                     'from' => $from,
                     'to' => $to,
+                    'title' => (string)($data['title'] ?? ''),
+                    'apparatus_type' => (string)($data['apparatus_type'] ?? 'criticus'),
                 ];
             }
         }
@@ -1639,7 +1641,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
     /**
      * Gets one tag from the currently extracted source data.
      *
-     * @return array{tag: string, entity_ids: int[], lemmata: array<int, array{lemma: string, table_id: int, chunk_id: int, from: int, to: int}>}|null
+     * @return array{tag: string, entity_ids: int[], lemmata: array<int, array{lemma: string, table_id: int, chunk_id: int, from: int, to: int, title?: string, apparatus_type?: string}>}|null
      */
     public function getExtractedTag(string $tag): ?array
     {
@@ -1704,7 +1706,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
     /**
      * Extracts and aggregates tag data across all collation tables, grouped by tag name.
      *
-     * @return array<string, array{tag: string, entity_ids: int[], lemmata: array<int, array{lemma: string, table_id: int, chunk_id: int, from: int, to: int}>}>
+     * @return array<string, array{tag: string, entity_ids: int[], lemmata: array<int, array{lemma: string, table_id: int, chunk_id: int, from: int, to: int, title?: string, apparatus_type?: string}>}>
      */
     public function getAllExtractedTags(): array
     {
@@ -1741,6 +1743,8 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                         'chunk_id' => $chunkId,
                         'from' => $from,
                         'to' => $to,
+                        'title' => (string)($data['title'] ?? ''),
+                        'apparatus_type' => (string)($data['apparatus_type'] ?? 'criticus'),
                     ];
                 }
             }
@@ -1752,7 +1756,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
      * Extracts tags and their corresponding entries for a collation table.
      *
      * @param int $tableId
-     * @return array<int, array{table_id: string, from: int, to: int, lemma: string, tags: string[], apparatus_type: string, chunk_id: int}>
+     * @return array<int, array{table_id: string, from: int, to: int, lemma: string, tags: string[], apparatus_type: string, chunk_id: int, title: string}>
      */
     public function extractTagsForTable(int $tableId): array
     {
@@ -1770,6 +1774,13 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
         $chunkIdStr = (string)($ctData['chunkId'] ?? '');
         $chunkParts = explode('-', $chunkIdStr, 2);
         $chunk = isset($chunkParts[1]) ? (int)$chunkParts[1] : 0;
+        $title = trim((string)($ctData['title'] ?? ''));
+        if ($title === '' && isset($chunkParts[0]) && $chunkParts[0] !== '') {
+            try {
+                $title = $this->workManager->getWorkDataByDareId($chunkParts[0])->title;
+            } catch (WorkNotFoundException) {
+            }
+        }
 
         foreach ($customApparatuses as $apparatus) {
             $apparatusType = $apparatus['type'] ?? 'criticus';
@@ -1817,6 +1828,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                         'tags' => $tags,
                         'apparatus_type' => $apparatusType,
                         'chunk_id' => $chunk,
+                        'title' => $title,
                     ];
                 }
             }

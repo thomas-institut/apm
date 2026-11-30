@@ -42,7 +42,6 @@ class SearchIndexTool implements MultiToolCliUtility
     const string CmdRemoveItem = 'remove-item';
     const string CmdShowItem = 'show-item';
     const string CmdUpdateItem = 'update-item';
-    const string CmdDumpTags = 'dump-tags';
 
     private IndexType $indexType;
 
@@ -234,10 +233,9 @@ class SearchIndexTool implements MultiToolCliUtility
 Search index tool usage:
   build tx|ed|tg: completely re-builds the search indices
   update tx|ed|tg [<limit>]: updates the index, use <limit> to limit the number of updates, if not present or -1 all updates are done
-  update-item ed <tableId> | tx <docId:page:col> | tx <pageId:col> | tg <tag>: updates a single item in the index
+  update-item ed <tableId> | tx <docId:page:col> | tx <pageId:col> | tg <tag>: updates or creates a single item in the index
   remove-item ed <tableId>| tx <docId:page:col> | tx <pageId:col> | tg <tag>: removes a single item from the index
   show-item ed <tableId> | tx <docId:page:col> | tx <pageId:col> | tg <tag>: shows a single item from the index
-  dump-tags: extracts and dumps all tag data that would be indexed on a build
 
   tx = transcriptions
   ed = editions
@@ -258,11 +256,6 @@ END;
         }
 
         $command = $argv[1];
-
-        if ($command === self::CmdDumpTags) {
-            $this->dumpExtractedTags();
-            return 0;
-        }
 
         if (count($argv) < 3) {
             $this->printHelp();
@@ -316,6 +309,13 @@ END;
                         return 1;
                     }
                     $this->searchManager->updateTranscriptionInIndex($docId, $pageNumber, $column);
+                } elseif ($this->indexType === IndexType::Editions) {
+                    $tableId = filter_var(ltrim($argv[3], '0') ?: '0', FILTER_VALIDATE_INT);
+                    if ($tableId === false || $tableId < 1) {
+                        CliToolBox::printStdErr("Invalid table ID for update");
+                        return 1;
+                    }
+                    $this->searchManager->updateEditionInIndex($tableId);
                 } elseif ($this->indexType === IndexType::Tags) {
                     $this->updateTagItem($argv[3]);
                 } else {
@@ -464,38 +464,5 @@ END;
             return [null, null, null];
         }
         return [$docId, $pageNumber, $column];
-    }
-
-    private function dumpExtractedTags(): void
-    {
-        print "Extracting and dumping consolidated tag data from ap_ctables...\n";
-        $searchManager = $this->getSearchManager();
-        if (!$searchManager instanceof \APM\System\Search\TypesenseSearchIndexManager) {
-            print "Error: Search index manager is not an instance of TypesenseSearchIndexManager\n";
-            return;
-        }
-
-        $allTags = $searchManager->getAllExtractedTags();
-        $totalTagsCount = 0;
-
-        print "\nTag Index: 'tags'\n";
-        print str_repeat("=", 80) . "\n";
-        foreach ($allTags as $tag => $tagInfo) {
-            $totalTagsCount++;
-            printf("Tag: '%s'\n", $tag);
-            printf("  Entity IDs: [%s]\n", implode(', ', $tagInfo['entity_ids']));
-            print "  Lemmata:\n";
-            foreach ($tagInfo['lemmata'] as $lemmaEntry) {
-                $lemma = $lemmaEntry['lemma'] ?? ($lemmaEntry[0] ?? '');
-                $tableId = $lemmaEntry['table_id'] ?? ($lemmaEntry[1] ?? 0);
-                $chunkId = $lemmaEntry['chunk_id'] ?? ($lemmaEntry[2] ?? 0);
-                $from = $lemmaEntry['from'] ?? ($lemmaEntry[3] ?? 0);
-                $to = $lemmaEntry['to'] ?? ($lemmaEntry[4] ?? 0);
-                printf("    - [Lemma: '%s', Table ID: %d, Chunk ID: %d, From: %d, To: %d]\n", $lemma, $tableId, $chunkId, $from, $to);
-            }
-            print "\n";
-        }
-
-        printf("\nExtraction finished. Total consolidated unique tags: %d\n", $totalTagsCount);
     }
 }

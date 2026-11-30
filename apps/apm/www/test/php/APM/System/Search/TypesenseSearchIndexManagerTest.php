@@ -11,6 +11,7 @@ use APM\System\Cache\SystemMainDataCache;
 use APM\System\Document\DocumentManager;
 use APM\System\LanguageManager;
 use APM\System\Lemmatizer\LemmatizerInterface;
+use APM\System\Search\Exception\SearchManagerException;
 use APM\System\Transcription\TranscriptionManager;
 use APM\System\Work\WorkManager;
 use PHPUnit\Framework\TestCase;
@@ -383,6 +384,88 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $this->assertSame('tags', $getIndexName->invoke($manager, IndexType::Tags, 'en'));
         $this->assertSame('tags', $getIndexName->invoke($manager, IndexType::Tags, 'la'));
         $this->assertSame('transcriptions_la', $getIndexName->invoke($manager, IndexType::Transcriptions, 'la'));
+    }
+
+    public function testGetIndexedTagsReturnsAllTagDocumentsAcrossPages(): void
+    {
+        $firstPageHits = [];
+        for ($i = 0; $i < 250; $i++) {
+            $firstPageHits[] = [
+                'document' => [
+                    'tag' => "tag$i",
+                    'entity_ids' => [123],
+                    'lemmata' => [[
+                        'lemma' => 'lemma',
+                        'table_id' => 42,
+                        'chunk_id' => 1,
+                        'from' => 0,
+                        'to' => 3,
+                    ]],
+                ],
+            ];
+        }
+        unset($firstPageHits[249]['document']['entity_ids'], $firstPageHits[249]['document']['lemmata']);
+
+        $documents = $this->createMock(Documents::class);
+        $page = 0;
+        $documents->expects($this->exactly(2))
+            ->method('search')
+            ->with($this->callback(function (array $query) use (&$page): bool {
+                $page++;
+                return ($query['q'] ?? null) === '*' &&
+                    ($query['query_by'] ?? null) === 'tag' &&
+                    ($query['limit'] ?? null) === 250 &&
+                    ($query['include_fields'] ?? null) === 'tag,entity_ids,lemmata' &&
+                    ($query['page'] ?? null) === $page;
+            }))
+            ->willReturnOnConsecutiveCalls(
+                ['hits' => $firstPageHits],
+                ['hits' => [['document' => ['tag' => 'last tag', 'entity_ids' => [456], 'lemmata' => []]]]]
+            );
+
+        $manager = $this->createManager($this->createTypesenseClient($documents));
+
+        $tags = $manager->getIndexedTags();
+
+        $this->assertCount(251, $tags);
+        $this->assertSame([
+            'tag' => 'tag0',
+            'entity_ids' => [123],
+            'lemmata' => [[
+                'lemma' => 'lemma',
+                'table_id' => 42,
+                'chunk_id' => 1,
+                'from' => 0,
+                'to' => 3,
+            ]],
+        ], $tags[0]);
+        $this->assertSame(['tag' => 'tag249', 'entity_ids' => [], 'lemmata' => []], $tags[249]);
+        $this->assertSame(['tag' => 'last tag', 'entity_ids' => [456], 'lemmata' => []], $tags[250]);
+    }
+
+    public function testGetIndexedTagsReturnsAnEmptyArrayForAnEmptyIndex(): void
+    {
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => []]);
+
+        $manager = $this->createManager($this->createTypesenseClient($documents));
+
+        $this->assertSame([], $manager->getIndexedTags());
+    }
+
+    public function testGetIndexedTagsThrowsWhenTheIndexCannotBeRead(): void
+    {
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willThrowException(new \RuntimeException('Collection not found'));
+
+        $manager = $this->createManager($this->createTypesenseClient($documents));
+
+        $this->expectException(SearchManagerException::class);
+        $manager->getIndexedTags();
     }
 
     public function testExtractTagsForTable(): void

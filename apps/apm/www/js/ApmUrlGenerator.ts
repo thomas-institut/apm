@@ -518,6 +518,10 @@ export class ApmUrlGenerator {
     return `${this.apiBase}/search/editions`;
   }
 
+  apiSearchTags() {
+    return `${this.apiBase}/search/tags`;
+  }
+
   apiPeopleSaveData() {
     return `${this.apiBase}/person/save`;
   }

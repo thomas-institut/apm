@@ -1594,6 +1594,49 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
     }
 
     /**
+     * @inheritDoc
+     */
+    public function getIndexedTags(): array
+    {
+        $indexName = $this->getIndexName(IndexType::Tags, self::TagsIndexLanguage);
+        $tags = [];
+        $page = 1;
+
+        do {
+            try {
+                $result = $this->getTypesenseClient()->collections[$indexName]->documents->search([
+                    'q' => '*',
+                    'query_by' => 'tag',
+                    'page' => $page,
+                    'limit' => 250,
+                    'include_fields' => 'tag,entity_ids,lemmata',
+                ]);
+            } catch (\Throwable $e) {
+                $message = "Error searching index $indexName: " . $e->getMessage();
+                $this->logger->error($message);
+                throw new SearchManagerException($message, 0, $e);
+            }
+
+            $hits = $result['hits'] ?? [];
+            foreach ($hits as $hit) {
+                if (!isset($hit['document'])) {
+                    continue;
+                }
+
+                $document = $hit['document'];
+                $tags[] = [
+                    'tag' => $document['tag'],
+                    'entity_ids' => $document['entity_ids'] ?? [],
+                    'lemmata' => $document['lemmata'] ?? [],
+                ];
+            }
+            $page++;
+        } while (count($hits) === 250);
+
+        return $tags;
+    }
+
+    /**
      * Gets one tag from the currently extracted source data.
      *
      * @return array{tag: string, entity_ids: int[], lemmata: array<int, array{lemma: string, table_id: int, chunk_id: int, from: int, to: int}>}|null

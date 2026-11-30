@@ -69,6 +69,14 @@ interface SearchIndexManager
      */
     public function getEditionTitles(): array;
 
+    /**
+     * Returns all indexed tags with their entity IDs and lemmata.
+     *
+     * @return array<int, array{tag: string, entity_ids: int[], lemmata: array<int, array{lemma: string, table_id: int, chunk_id: int, from: int, to: int}>}>
+     * @throws SearchManagerException
+     */
+    public function getIndexedTags(): array;
+
 
     /**
      * Resets the search index.

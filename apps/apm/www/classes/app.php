@@ -1299,6 +1299,21 @@ function createApiSearchRoutes(RouteCollectorProxy $group): void
     $group->any("/search/editors",
         [ApiSearch::class, 'getEditorNames']);
 
+    /**
+     * Returns all tags incl. data about tagged entity IDs and lemmata
+     *
+     * API Inventory:
+     *    Method: GET
+     *    Authentication: user token
+     *    Uses action: no
+     *    PHP Unit Test: yes
+     *    PHP Input Schema: none
+     *    PHP Output Schema: tags, serverTime, status
+     *    ApiClient Method: none
+     */
+    $group->get("/search/tags",
+        [ApiSearch::class, 'getTags']);
+
 }
 
 function createApiTranscriptionRoutes(RouteCollectorProxy $group): void

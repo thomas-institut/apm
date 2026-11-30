@@ -7,6 +7,7 @@ use APM\System\Cache\SystemMainDataCache;
 use APM\System\Config\ApmSystemConfig;
 use APM\System\Config\VersionConfig;
 use APM\System\Lemmatizer\LemmatizerInterface;
+use APM\System\Search\Exception\SearchManagerException;
 use APM\System\Search\IndexType;
 use APM\System\Search\SearchIndexManager;
 use APM\System\Search\SearchQueryResult;
@@ -43,6 +44,52 @@ class ApiSearchTest extends TestCase
         $controller = new ApiSearch($this->createContainer($searchManager));
 
         $controller->search($this->createSearchRequest('1466467653105'), new Response());
+    }
+
+    public function testGetTagsReturnsAllIndexedTagFields(): void
+    {
+        $tags = [[
+            'tag' => 'tag1',
+            'entity_ids' => [123],
+            'lemmata' => [[
+                'lemma' => 'lemma',
+                'table_id' => 42,
+                'chunk_id' => 1,
+                'from' => 0,
+                'to' => 3,
+            ]],
+        ]];
+        $searchManager = $this->createMock(SearchIndexManager::class);
+        $searchManager->expects($this->once())
+            ->method('getIndexedTags')
+            ->willReturn($tags);
+
+        $controller = new ApiSearch($this->createContainer($searchManager));
+
+        $response = $controller->getTags($this->createStub(Request::class), new Response());
+        $responseData = json_decode((string)$response->getBody(), true);
+
+        $this->assertSame('OK', $responseData['status']);
+        $this->assertIsString($responseData['serverTime']);
+        $this->assertSame($tags, $responseData['tags']);
+    }
+
+    public function testGetTagsReturnsAnErrorWhenTheIndexCannotBeRead(): void
+    {
+        $searchManager = $this->createMock(SearchIndexManager::class);
+        $searchManager->expects($this->once())
+            ->method('getIndexedTags')
+            ->willThrowException(new SearchManagerException('Index unavailable'));
+
+        $controller = new ApiSearch($this->createContainer($searchManager));
+
+        $response = $controller->getTags($this->createStub(Request::class), new Response());
+        $responseData = json_decode((string)$response->getBody(), true);
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame('Typesense query problem', $responseData['status']);
+        $this->assertSame([], $responseData['tags']);
+        $this->assertSame('Index unavailable', $responseData['errorData']);
     }
 
     private function createSearchRequest(string $creatorId): Request

@@ -32,19 +32,15 @@ const getTagStyle = (tag: string, isActive: boolean, tagEditor: TagEditor): Reac
   const palette = tagEditor.getTagColorPalette(tag);
   return {
     display: 'inline-block',
-    backgroundColor: isActive ? palette.chipActiveBackground : palette.chipBackground,
-    fontSize: isActive ? '1.05em' : '1em',
-    fontWeight: isActive ? 600 : 400,
-    transform: isActive ? 'scale(1.05)' : 'scale(1)',
-    position: 'relative',
-    zIndex: isActive ? 1 : 'auto',
-    border: `${isActive ? '2px' : '1px'} solid ${isActive ? palette.chipActiveBorder : palette.chipBorder}`,
+    backgroundColor: palette.chipBackground,
+    border: `1px solid ${isActive ? palette.chipActiveBorder : palette.chipBorder}`,
+    boxShadow: isActive ? `inset 0 0 0 1px ${palette.chipActiveBorder}` : undefined,
     borderRadius: '3px',
     padding: '3px 7px',
     margin: '3px 4px',
     lineHeight: '1.05',
     verticalAlign: 'middle',
-    color: isActive ? palette.chipActiveText : palette.chipText,
+    color: palette.chipText,
     cursor: 'pointer',
     userSelect: 'none'
   };
@@ -118,6 +114,25 @@ export default function TagsPage() {
 
   const selectedTag = tags.find(tag => tag.tag === selectedTagName) ?? null;
 
+  useEffect(() => {
+    if (!selectedTagName) {
+      return;
+    }
+
+    const handleDocumentClick = (event: MouseEvent): void => {
+      const target = event.target;
+      if (!(target instanceof Element) || target.closest('button, input, select, textarea, a, [role="button"], [contenteditable="true"]')) {
+        return;
+      }
+
+      tagEditor.setTagActivationStatus(selectedTagName, false);
+      setSelectedTagName(null);
+    };
+
+    document.addEventListener('click', handleDocumentClick);
+    return () => document.removeEventListener('click', handleDocumentClick);
+  }, [selectedTagName, tagEditor]);
+
   const handleFilterChange = (nextFilter: string): void => {
     setFilter(nextFilter);
     const trimmedFilter = nextFilter.trim().toLowerCase();
@@ -163,7 +178,7 @@ export default function TagsPage() {
             </Form.Group>
 
             <div style={{ lineHeight: '2' }}>
-              {filteredTags.map(({tag}) => (
+              {filteredTags.filter(({tag}) => tag !== selectedTagName).map(({tag}) => (
                 <button
                   key={tag}
                   type="button"
@@ -183,6 +198,21 @@ export default function TagsPage() {
 
             {selectedTag && (
               <section aria-label={`${selectedTag.tag} details`} style={{ marginTop: '1em' }}>
+                <h2>
+                  <button
+                    type="button"
+                    aria-pressed="true"
+                    onClick={() => handleTagClick(selectedTag.tag)}
+                    style={{
+                      ...getTagStyle(selectedTag.tag, tagEditor.isActiveTag(selectedTag.tag), tagEditor),
+                      fontSize: '1.1em',
+                      fontWeight: 600,
+                      padding: '5px 9px',
+                    }}
+                  >
+                    {selectedTag.tag}
+                  </button>
+                </h2>
                 {selectedTag.entity_ids.length > 0 && (
                   <ul>
                     {selectedTag.entity_ids.map(entityId => (
@@ -190,7 +220,6 @@ export default function TagsPage() {
                     ))}
                   </ul>
                 )}
-
                 {selectedTag.lemmata.length > 0 && (
                   <ul>
                     {selectedTag.lemmata.map(lemma => (

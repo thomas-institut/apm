@@ -788,6 +788,54 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $this->assertTrue($manager->deleteTagFromIndex('tag1'));
     }
 
+    public function testDeleteTagsFromIndexPreservesEntityIdsAndOnlyChangesAffectedDocuments(): void
+    {
+        $entityTagId = md5('entity-tag');
+        $removedTagId = md5('removed-tag');
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => [
+                ['document' => [
+                    'id' => $entityTagId,
+                    'tag' => 'entity-tag',
+                    'entity_ids' => [123],
+                    'lemmata' => [['table_id' => 42, 'lemma' => 'tagged lemma']],
+                ]],
+                ['document' => [
+                    'id' => md5('unrelated-empty-tag'),
+                    'tag' => 'unrelated-empty-tag',
+                    'entity_ids' => [],
+                    'lemmata' => [],
+                ]],
+                ['document' => [
+                    'id' => $removedTagId,
+                    'tag' => 'removed-tag',
+                    'entity_ids' => [],
+                    'lemmata' => [['table_id' => 42, 'lemma' => 'removed lemma']],
+                ]],
+            ]]);
+
+        $entityTagDocument = $this->createMock(Document::class);
+        $entityTagDocument->expects($this->once())
+            ->method('update')
+            ->with(['lemmata' => []]);
+        $entityTagDocument->expects($this->never())->method('delete');
+
+        $removedTagDocument = $this->createMock(Document::class);
+        $removedTagDocument->expects($this->once())->method('delete');
+        $documents->expects($this->exactly(2))
+            ->method('offsetGet')
+            ->willReturnMap([
+                [$entityTagId, $entityTagDocument],
+                [$removedTagId, $removedTagDocument],
+            ]);
+
+        $manager = $this->createManager($this->createTypesenseClient($documents));
+
+        $manager->deleteTagsFromIndex(42);
+    }
+
     public function testUpdateExtractedTagInIndexUpdatesTagDocument(): void
     {
         $tableId = 42;

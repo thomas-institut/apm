@@ -24,6 +24,7 @@ use APM\System\Factories\EventRegistryFactory;
 use APM\System\Jobs\UpdateAllPeopleDataCacheJob;
 use APM\System\Jobs\UpdateApiDocumentsDataCacheJob;
 use APM\System\Jobs\UpdateApiSearchEditionsIndexJob;
+use APM\System\Jobs\UpdateApiSearchTagsIndexJob;
 use APM\System\Jobs\UpdateApiSearchTranscribersAndTranscriptionsCacheJob;
 use APM\System\Jobs\UpdateApiSearchTranscriptionsIndexJob;
 use APM\System\Jobs\UpdateApiUsersCtDataForUserJob;
@@ -108,7 +109,7 @@ class EventListenersTest extends TestCase
 
         $collationJobs = [];
         $collationQueue = $this->createMock(JobQueueManagerInterface::class);
-        $collationQueue->expects($this->exactly(3))
+        $collationQueue->expects($this->exactly(4))
             ->method('scheduleJob')
             ->willReturnCallback(function (...$arguments) use (&$collationJobs): string {
                 $collationJobs[] = $arguments;
@@ -118,6 +119,7 @@ class EventListenersTest extends TestCase
         $this->assertSame([
             [UpdateApiUsersCtDataForUserJob::class, 'User 42', ['userTid' => 42], 0, 3, 20],
             [UpdateApiSearchEditionsIndexJob::class, '', [57], 0, 3, 20],
+            [UpdateApiSearchTagsIndexJob::class, '', [57], 0, 3, 20],
             [UpdateApiSearchTranscribersAndTranscriptionsCacheJob::class, '', [], 0, 3, 20],
         ], $collationJobs);
     }

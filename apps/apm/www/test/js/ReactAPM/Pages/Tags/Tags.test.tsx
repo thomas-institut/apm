@@ -160,7 +160,14 @@ describe('TagsPage', () => {
 
     expect(container.textContent).toContain('123');
     expect(container.textContent).toContain('456');
-    expect(container.querySelector('h2')).toBeNull();
+    const heading = container.querySelector('h2') as HTMLHeadingElement;
+    const headingButton = heading.querySelector('button') as HTMLButtonElement;
+    expect(headingButton.textContent).toBe('Alpha');
+    expect(headingButton.getAttribute('aria-pressed')).toBe('true');
+    expect(headingButton.style.fontSize).toBe('1.1em');
+    expect(headingButton.style.padding).toBe('5px 9px');
+    expect(Array.from(container.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Alpha']);
+    expect(heading.compareDocumentPosition(container.querySelector('ul') as HTMLUListElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const links = Array.from(container.querySelectorAll('a'));
     expect(links.map(link => link.textContent)).toEqual(['lemma one', 'lemma two']);
     expect(links.map(link => link.parentElement?.textContent?.trim())).toEqual([
@@ -177,10 +184,11 @@ describe('TagsPage', () => {
     });
   });
 
-  it('switches and clears the selected tag and uses TagEditor active colors', async () => {
+  it('moves the selected tag to the detail heading and switches or clears it', async () => {
     const tags: IndexedTag[] = [
       {tag: 'Alpha', entity_ids: [123], lemmata: []},
       {tag: 'Beta', entity_ids: [456], lemmata: []},
+      {tag: 'Gamma', entity_ids: [789], lemmata: []},
     ];
     const alphaPalette = {
       chipBackground: 'rgb(1, 2, 3)',
@@ -200,51 +208,195 @@ describe('TagsPage', () => {
     await flushUpdates();
 
     const buttons = Array.from(container.querySelectorAll('button'));
+    const betaSizeBeforeSelection = [
+      buttons[1].style.fontSize,
+      buttons[1].style.fontWeight,
+      buttons[1].style.padding,
+      buttons[1].style.transform,
+      buttons[1].style.margin,
+    ];
     expect(getTagColorPalette).toHaveBeenCalledWith('Alpha');
     expect(buttons[0].style.backgroundColor).toBe(alphaPalette.chipBackground);
     expect(buttons[0].style.border).toBe(`1px solid ${alphaPalette.chipBorder}`);
-    expect(buttons[0].style.fontSize).toBe('1em');
-    expect(buttons[0].style.fontWeight).toBe('400');
-    expect(buttons[0].style.transform).toBe('scale(1)');
     expect(buttons[0].style.padding).toBe('3px 7px');
+    expect(buttons[0].style.color).toBe(alphaPalette.chipText);
+    expect(buttons.map(button => button.style.filter)).toEqual(['', '', '']);
 
     await act(async () => {
       buttons[0].click();
     });
 
-    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+    const selectedHeadingButton = container.querySelector('h2 button') as HTMLButtonElement;
+    const remainingButtons = Array.from(container.querySelectorAll('button')).filter(button => !button.closest('h2'));
+    expect(selectedHeadingButton.textContent).toBe('Alpha');
+    expect(selectedHeadingButton.getAttribute('aria-pressed')).toBe('true');
     expect(setTagActivationStatus).toHaveBeenCalledWith('Alpha', true);
-    expect(buttons[0].style.backgroundColor).toBe(alphaPalette.chipActiveBackground);
-    expect(buttons[0].style.border).toBe(`2px solid ${alphaPalette.chipActiveBorder}`);
-    expect(buttons[0].style.fontSize).toBe('1.05em');
-    expect(buttons[0].style.fontWeight).toBe('600');
-    expect(buttons[0].style.transform).toBe('scale(1.05)');
+    expect(selectedHeadingButton.style.backgroundColor).toBe(alphaPalette.chipBackground);
+    expect(selectedHeadingButton.style.border).toBe(`1px solid ${alphaPalette.chipActiveBorder}`);
+    expect(selectedHeadingButton.style.boxShadow).toBe(`inset 0 0 0 1px ${alphaPalette.chipActiveBorder}`);
+    expect(selectedHeadingButton.style.color).toBe(alphaPalette.chipText);
+    expect(selectedHeadingButton.style.filter).toBe('');
+    expect(selectedHeadingButton.style.fontSize).toBe('1.1em');
+    expect(selectedHeadingButton.style.fontWeight).toBe('600');
+    expect(selectedHeadingButton.style.padding).toBe('5px 9px');
+    expect(remainingButtons.map(button => button.textContent)).toEqual(['Beta', 'Gamma']);
+    expect(remainingButtons.map(button => button.style.filter)).toEqual(['', '']);
+    expect([
+      remainingButtons[0].style.fontSize,
+      remainingButtons[0].style.fontWeight,
+      remainingButtons[0].style.padding,
+      remainingButtons[0].style.transform,
+      remainingButtons[0].style.margin,
+    ]).toEqual(betaSizeBeforeSelection);
+    expect(remainingButtons[0].disabled).toBe(false);
     expect(container.textContent).toContain('123');
 
     await act(async () => {
-      buttons[1].click();
+      remainingButtons[0].click();
     });
 
     expect(container.textContent).toContain('456');
     expect(container.textContent).not.toContain('123');
-    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
-    expect(buttons[0].style.transform).toBe('scale(1)');
-    expect(buttons[1].style.transform).toBe('scale(1.05)');
+    const betaHeadingButton = container.querySelector('h2 button') as HTMLButtonElement;
+    const alphaButton = Array.from(container.querySelectorAll('button')).find(button => !button.closest('h2')) as HTMLButtonElement;
+    expect(betaHeadingButton.textContent).toBe('Beta');
+    expect(betaHeadingButton.getAttribute('aria-pressed')).toBe('true');
+    expect(betaHeadingButton.style.boxShadow).toBe(`inset 0 0 0 1px ${alphaPalette.chipActiveBorder}`);
+    expect(betaHeadingButton.style.border).toBe(`1px solid ${alphaPalette.chipActiveBorder}`);
+    expect(alphaButton.textContent).toBe('Alpha');
+    expect(alphaButton.style.border).toBe(`1px solid ${alphaPalette.chipBorder}`);
+    expect(alphaButton.style.boxShadow).toBe('');
+    expect(alphaButton.style.filter).toBe('');
+    expect(betaHeadingButton.style.filter).toBe('');
     expect(setTagActivationStatus).toHaveBeenCalledWith('Alpha', false);
     expect(setTagActivationStatus).toHaveBeenCalledWith('Beta', true);
 
     await act(async () => {
-      buttons[1].click();
+      betaHeadingButton.click();
     });
 
-    expect(buttons[1].getAttribute('aria-pressed')).toBe('false');
+    const restoredButtons = Array.from(container.querySelectorAll('button'));
+    expect(restoredButtons.map(button => button.textContent)).toEqual(['Alpha', 'Beta', 'Gamma']);
+    expect(restoredButtons.map(button => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
+    expect(restoredButtons.map(button => button.style.filter)).toEqual(['', '', '']);
+    expect(restoredButtons.map(button => button.style.boxShadow)).toEqual(['', '', '']);
     expect(setTagActivationStatus).toHaveBeenLastCalledWith('Beta', false);
     expect(container.querySelector('section[aria-label="Beta details"]')).toBeNull();
   });
 
-  it('shows empty associations and clears a selection hidden by the filter', async () => {
+  it('clears the selected tag on blank-area clicks and keeps interactive clicks', async () => {
+    const tags: IndexedTag[] = [{
+      tag: 'Alpha',
+      entity_ids: [123],
+      lemmata: [{lemma: 'lemma one', table_id: 42, chunk_id: 1, from: 0, to: 3}],
+    }];
+    const setTagActivationStatus = vi.spyOn(TagEditor.prototype, 'setTagActivationStatus');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+
+    const {container} = await mount();
+    await flushUpdates();
+
+    const initialButton = container.querySelector('button') as HTMLButtonElement;
+    await act(async () => initialButton.click());
+    const button = container.querySelector('h2 button') as HTMLButtonElement;
+
+    const filterInput = container.querySelector('input') as HTMLInputElement;
+    await act(async () => filterInput.click());
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+
+    const tagList = Array.from(container.querySelectorAll('div')).find(element => element.style.lineHeight === '2') as HTMLElement;
+    await act(async () => tagList.click());
+    expect(container.querySelector('section[aria-label="Alpha details"]')).toBeNull();
+    expect(setTagActivationStatus).toHaveBeenLastCalledWith('Alpha', false);
+
+    const restoredButton = container.querySelector('button') as HTMLButtonElement;
+    await act(async () => restoredButton.click());
+    const details = container.querySelector('section[aria-label="Alpha details"]') as HTMLElement;
+    await act(async () => details.click());
+    expect(container.querySelector('section[aria-label="Alpha details"]')).toBeNull();
+
+    const buttonAfterDetailClick = container.querySelector('button') as HTMLButtonElement;
+    await act(async () => buttonAfterDetailClick.click());
+    const link = container.querySelector('a') as HTMLAnchorElement;
+    link.addEventListener('click', event => event.preventDefault(), {once: true});
+    await act(async () => link.click());
+    const selectedButton = container.querySelector('h2 button') as HTMLButtonElement;
+    expect(selectedButton.getAttribute('aria-pressed')).toBe('true');
+
+    await act(async () => document.body.click());
+    expect(container.querySelector('section[aria-label="Alpha details"]')).toBeNull();
+    expect(setTagActivationStatus).toHaveBeenLastCalledWith('Alpha', false);
+  });
+
+  it('keeps every unselected chip at normal saturation while a tag is selected', async () => {
     const tags: IndexedTag[] = [
-      {tag: 'Alpha', entity_ids: [], lemmata: []},
+      {tag: 'Alpha', entity_ids: [123], lemmata: []},
+      {tag: 'Beta', entity_ids: [456], lemmata: []},
+    ];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+
+    const {container} = await mount();
+    await flushUpdates();
+
+    await act(async () => (container.querySelector('button') as HTMLButtonElement).click());
+
+    const chips = Array.from(container.querySelectorAll('button'));
+    expect(chips.map(chip => chip.style.filter)).toEqual(['', '']);
+  });
+
+  it('renders only available associations and clears a selection hidden by the filter', async () => {
+    const tags: IndexedTag[] = [
+      {
+        tag: 'Alpha',
+        entity_ids: [],
+        lemmata: [{lemma: 'lemma one', table_id: 42, chunk_id: 1, from: 0, to: 3}],
+      },
+      {tag: 'Beta', entity_ids: [456], lemmata: []},
+      {tag: 'Gamma', entity_ids: [], lemmata: []},
+    ];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+
+    const {container} = await mount();
+    await flushUpdates();
+
+    const buttons = Array.from(container.querySelectorAll('button'));
+    await act(async () => {
+      buttons[0].click();
+    });
+    const alphaDetails = container.querySelector('section[aria-label="Alpha details"]') as HTMLElement;
+    expect(alphaDetails.querySelectorAll('ul')).toHaveLength(1);
+    expect(alphaDetails.textContent).toContain('lemma one');
+    expect(alphaDetails.textContent).not.toContain('No entity IDs found.');
+    expect(alphaDetails.textContent).not.toContain('No lemmata found.');
+
+    const betaButton = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Beta') as HTMLButtonElement;
+    await act(async () => betaButton.click());
+    const betaDetails = container.querySelector('section[aria-label="Beta details"]') as HTMLElement;
+    expect(betaDetails.querySelectorAll('ul')).toHaveLength(1);
+    expect(betaDetails.textContent).toContain('456');
+    expect(betaDetails.textContent).not.toContain('No lemmata found.');
+
+    const gammaButton = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Gamma') as HTMLButtonElement;
+    await act(async () => gammaButton.click());
+    const gammaDetails = container.querySelector('section[aria-label="Gamma details"]') as HTMLElement;
+    expect(gammaDetails.querySelectorAll('ul')).toHaveLength(0);
+    expect(gammaDetails.textContent).toBe('Gamma');
+
+    const filterInput = container.querySelector('input') as HTMLInputElement;
+    await act(async () => {
+      const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      valueSetter?.call(filterInput, 'beta');
+      filterInput.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+
+    expect(container.querySelector('section[aria-label="Alpha details"]')).toBeNull();
+    expect(container.textContent).not.toContain('No entity IDs found.');
+    expect(container.textContent).not.toContain('No lemmata found.');
+  });
+
+  it('restores normal chip colors when the selected tag is filtered out', async () => {
+    const tags: IndexedTag[] = [
+      {tag: 'Alpha', entity_ids: [123], lemmata: []},
       {tag: 'Beta', entity_ids: [456], lemmata: []},
     ];
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
@@ -256,8 +408,8 @@ describe('TagsPage', () => {
     await act(async () => {
       buttons[0].click();
     });
-    expect(container.textContent).toContain('No entity IDs found.');
-    expect(container.textContent).toContain('No lemmata found.');
+    const betaButton = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Beta') as HTMLButtonElement;
+    expect(betaButton.style.filter).toBe('');
 
     const filterInput = container.querySelector('input') as HTMLInputElement;
     await act(async () => {
@@ -266,8 +418,39 @@ describe('TagsPage', () => {
       filterInput.dispatchEvent(new Event('input', {bubbles: true}));
     });
 
+    const visibleButtons = Array.from(container.querySelectorAll('button'));
+    expect(visibleButtons.map(button => button.textContent)).toEqual(['Beta']);
+    expect(visibleButtons[0].getAttribute('aria-pressed')).toBe('false');
+    expect(visibleButtons[0].style.filter).toBe('');
+    expect(visibleButtons[0].disabled).toBe(false);
     expect(container.querySelector('section[aria-label="Alpha details"]')).toBeNull();
-    expect(container.textContent).not.toContain('No entity IDs found.');
+  });
+
+  it('keeps the single filtered tag as a match while it is displayed in the detail heading', async () => {
+    const tags: IndexedTag[] = [{tag: 'Alpha', entity_ids: [123], lemmata: []}];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+
+    const {container} = await mount();
+    await flushUpdates();
+
+    const filterInput = container.querySelector('input') as HTMLInputElement;
+    await act(async () => {
+      const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      valueSetter?.call(filterInput, 'alpha');
+      filterInput.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+
+    await act(async () => container.querySelector('button')?.click());
+
+    expect(container.querySelector('h2 button')?.textContent).toBe('Alpha');
+    expect(Array.from(container.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Alpha']);
+    expect(container.textContent).not.toContain('No tags match the filter.');
+
+    await act(async () => container.querySelector('h2 button')?.click());
+
+    expect(container.querySelector('h2')).toBeNull();
+    expect(Array.from(container.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Alpha']);
+    expect(container.textContent).not.toContain('No tags match the filter.');
   });
 
   it('shows the empty-index message for an empty successful response', async () => {

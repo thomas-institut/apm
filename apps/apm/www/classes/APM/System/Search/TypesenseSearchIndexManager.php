@@ -1456,13 +1456,18 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                     $filteredLemmata[] = $lemmaEntry;
                 }
             }
-            if (count($filteredLemmata) === 0) {
+            if (count($filteredLemmata) === count($lemmata)) {
+                continue;
+            }
+
+            $entityIds = $doc['entity_ids'] ?? [];
+            if (count($filteredLemmata) === 0 && count($entityIds) === 0) {
                 try {
                     $this->getTypesenseClient()->collections[$indexedDocument['index']]->documents[$doc['id']]->delete();
                 } catch (\Throwable $e) {
                     $this->logger->error("Error deleting tag {$doc['tag']} from index: " . $e->getMessage());
                 }
-            } elseif (count($filteredLemmata) !== count($lemmata)) {
+            } else {
                 try {
                     $this->getTypesenseClient()->collections[$indexedDocument['index']]->documents[$doc['id']]->update([
                         'lemmata' => $filteredLemmata,

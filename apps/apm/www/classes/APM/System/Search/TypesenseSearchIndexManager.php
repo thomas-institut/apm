@@ -42,6 +42,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
     const string TranscriptionIndexPrefix = 'transcriptions';
     const string EditionIndexPrefix = 'editions';
     const string TagsIndexLanguage = 'en';
+    private const string SystemTagPrefix = 'system:';
 
 
     const array LanguageCodes = ['ar', 'he', 'la'];
@@ -680,7 +681,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
         $keys = [];
         foreach ($items as $item) {
             if ($indexType === IndexType::Tags) {
-                $key = $item['tag'];
+                $key = $this->getSystemTagName($item['tag']);
             } else {
                 $key = ($indexType === IndexType::Editions)
                     ? (string)$item['tableId']
@@ -707,7 +708,17 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
         foreach ($this->getAllIndexedDocuments($indexType, $identityField) as $indexedDocument) {
             $document = $indexedDocument['document'];
             if ($indexType === IndexType::Tags) {
-                $key = $document['tag'] ?? '';
+                $tagName = (string)($document['tag'] ?? '');
+                if (str_starts_with($tagName, self::SystemTagPrefix)) {
+                    $key = $tagName;
+                } elseif (!str_contains($tagName, ':')) {
+                    $key = $this->getSystemTagName($tagName);
+                    if (isset($sourceItemKeys[$key])) {
+                        continue;
+                    }
+                } else {
+                    continue;
+                }
             } else {
                 $key = ($indexType === IndexType::Editions)
                     ? (string)($document['table_id'] ?? '')
@@ -837,11 +848,16 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             $langCode = $item['lang'];
             $indexName = $this->getIndexName(IndexType::Tags, $langCode);
 
-            $docId = md5($tagName);
+            $qualifiedTagName = $this->getSystemTagName($tagName);
+            $docId = md5($qualifiedTagName);
             try {
                 $indexedDoc = $this->getTypesenseClient()->collections[$indexName]->documents[$docId]->retrieve();
                 $indexedDocuments = [['index' => $indexName, 'document' => $indexedDoc]];
             } catch (\Throwable $e) {
+                return true;
+            }
+
+            if ($this->getLegacyTagDocument($tagName, $indexName) !== null) {
                 return true;
             }
 
@@ -1443,11 +1459,20 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
     /**
      * @inheritDoc
      */
-    public function deleteTagsFromIndex(int $tableId): void
+    public function deleteTagsFromIndex(int $tableId, array $tagsToKeep = []): void
     {
+        $tagsToKeep = array_fill_keys($tagsToKeep, true);
         $indexedDocuments = $this->getAllIndexedDocuments(IndexType::Tags, 'id,tag,entity_ids,lemmata');
         foreach ($indexedDocuments as $indexedDocument) {
             $doc = $indexedDocument['document'];
+            $tagName = (string)($doc['tag'] ?? '');
+            if (!$this->isSystemOrLegacyTag($tagName)) {
+                continue;
+            }
+            $unqualifiedTagName = str_starts_with($tagName, self::SystemTagPrefix)
+                ? substr($tagName, strlen(self::SystemTagPrefix))
+                : $tagName;
+
             $lemmata = $doc['lemmata'] ?? [];
             $filteredLemmata = [];
             foreach ($lemmata as $lemmaEntry) {
@@ -1461,11 +1486,15 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             }
 
             $entityIds = $doc['entity_ids'] ?? [];
-            if (count($filteredLemmata) === 0 && count($entityIds) === 0) {
+            if (count($filteredLemmata) === 0
+                && count($entityIds) === 0
+                && !isset($tagsToKeep[$unqualifiedTagName])) {
                 try {
                     $this->getTypesenseClient()->collections[$indexedDocument['index']]->documents[$doc['id']]->delete();
                 } catch (\Throwable $e) {
-                    $this->logger->error("Error deleting tag {$doc['tag']} from index: " . $e->getMessage());
+                    $message = "Error deleting tag {$doc['tag']} from index: " . $e->getMessage();
+                    $this->logger->error($message);
+                    throw new SearchManagerException($message, 0, $e);
                 }
             } else {
                 try {
@@ -1473,7 +1502,9 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                         'lemmata' => $filteredLemmata,
                     ]);
                 } catch (\Throwable $e) {
-                    $this->logger->error("Error updating tag {$doc['tag']} in index: " . $e->getMessage());
+                    $message = "Error updating tag {$doc['tag']} in index: " . $e->getMessage();
+                    $this->logger->error($message);
+                    throw new SearchManagerException($message, 0, $e);
                 }
             }
         }
@@ -1489,16 +1520,8 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             return false;
         }
 
-        // Deleting all existing tag occurrences for this table from the index first
-        $this->deleteTagsFromIndex($tableId);
-
         // Extracting tags to be indexed
         $tagsData = $this->extractTagsForTable($tableId);
-        if (count($tagsData) === 0) {
-            return true;
-        }
-
-        $indexName = $this->getIndexName(IndexType::Tags, self::TagsIndexLanguage);
 
         // Group the new occurrences by tag name
         $groupedNewOccurrences = [];
@@ -1527,8 +1550,17 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             }
         }
 
+        // Deleting all existing tag occurrences for this table from the index first
+        $this->deleteTagsFromIndex($tableId, array_keys($groupedNewOccurrences));
+        if (count($groupedNewOccurrences) === 0) {
+            return true;
+        }
+
+        $indexName = $this->getIndexName(IndexType::Tags, self::TagsIndexLanguage);
+
         foreach ($groupedNewOccurrences as $tag => $newLemmata) {
-            $docId = md5($tag);
+            $qualifiedTagName = $this->getSystemTagName($tag);
+            $docId = md5($qualifiedTagName);
             try {
                 // Try to retrieve the existing document
                 $existingDoc = null;
@@ -1537,23 +1569,35 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                 } catch (\Throwable $e) {
                     // Document does not exist in this collection yet
                 }
+                $legacyDoc = $this->getLegacyTagDocument($tag, $indexName);
+                $legacyLemmata = $legacyDoc['lemmata'] ?? [];
+                $entityIds = array_values(array_unique(array_merge(
+                    $existingDoc['entity_ids'] ?? [],
+                    $legacyDoc['entity_ids'] ?? []
+                )));
 
                 if ($existingDoc !== null) {
                     $existingLemmata = $existingDoc['lemmata'] ?? [];
-                    $mergedLemmata = array_merge($existingLemmata, $newLemmata);
+                    $mergedLemmata = array_merge($existingLemmata, $legacyLemmata, $newLemmata);
                     $this->getTypesenseClient()->collections[$indexName]->documents[$docId]->update([
                         'lemmata' => $mergedLemmata,
+                        'entity_ids' => $entityIds,
                     ]);
                 } else {
                     $this->getTypesenseClient()->collections[$indexName]->documents->create([
                         'id' => $docId,
-                        'tag' => $tag,
-                        'entity_ids' => [],
-                        'lemmata' => $newLemmata,
+                        'tag' => $qualifiedTagName,
+                        'entity_ids' => $entityIds,
+                        'lemmata' => array_merge($legacyLemmata, $newLemmata),
                     ]);
                 }
+                if ($legacyDoc !== null) {
+                    $this->deleteLegacyTagDocument($tag, $indexName);
+                }
             } catch (\Throwable $e) {
-                $this->logger->error("Error indexing tag '$tag' in index $indexName: " . $e->getMessage());
+                $message = "Error indexing tag '$tag' in index $indexName: " . $e->getMessage();
+                $this->logger->error($message);
+                throw new SearchManagerException($message, 0, $e);
             }
         }
 
@@ -1585,12 +1629,43 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
         ) > 0;
     }
 
+    private function getSystemTagName(string $tag): string
+    {
+        return self::SystemTagPrefix . $tag;
+    }
+
+    private function isSystemOrLegacyTag(string $tag): bool
+    {
+        return str_starts_with($tag, self::SystemTagPrefix) || !str_contains($tag, ':');
+    }
+
+    private function getLegacyTagDocument(string $tag, string $indexName): ?array
+    {
+        try {
+            return $this->getTypesenseClient()->collections[$indexName]->documents[md5($tag)]->retrieve();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function deleteLegacyTagDocument(string $tag, string $indexName): void
+    {
+        try {
+            $this->getTypesenseClient()->collections[$indexName]->documents[md5($tag)]->delete();
+        } catch (\Throwable $e) {
+            $message = "Error deleting legacy tag '$tag' from index $indexName: " . $e->getMessage();
+            $this->logger->error($message);
+            throw new SearchManagerException($message, 0, $e);
+        }
+    }
+
     /**
      * Retrieves a single tag document from the tags index.
      */
     public function getIndexedTag(string $tag): ?array
     {
-        $docId = md5($tag);
+        $qualifiedTagName = str_contains($tag, ':') ? $tag : $this->getSystemTagName($tag);
+        $docId = md5($qualifiedTagName);
         $indexName = $this->getIndexName(IndexType::Tags, self::TagsIndexLanguage);
 
         try {
@@ -1631,8 +1706,13 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                 }
 
                 $document = $hit['document'];
+                $tagName = (string)($document['tag'] ?? '');
+                if (!str_starts_with($tagName, self::SystemTagPrefix)) {
+                    continue;
+                }
+
                 $tags[] = [
-                    'tag' => $document['tag'],
+                    'tag' => $tagName,
                     'entity_ids' => $document['entity_ids'] ?? [],
                     'lemmata' => $document['lemmata'] ?? [],
                 ];
@@ -1677,7 +1757,8 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
      */
     public function updateTagInIndex(string $tag, string $lang, array $entityIds, array $lemmata): bool
     {
-        $docId = md5($tag);
+        $qualifiedTagName = $this->getSystemTagName($tag);
+        $docId = md5($qualifiedTagName);
         $indexName = $this->getIndexName(IndexType::Tags, $lang);
 
         try {
@@ -1688,18 +1769,32 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             } catch (\Throwable $e) {
                 // Not found
             }
+            $legacyDoc = $this->getLegacyTagDocument($tag, $indexName);
 
             if ($existingDoc !== null) {
-                $this->getTypesenseClient()->collections[$indexName]->documents[$docId]->update([
+                $updateData = [
                     'lemmata' => $lemmata,
-                ]);
+                ];
+                if ($legacyDoc !== null) {
+                    $updateData['entity_ids'] = array_values(array_unique(array_merge(
+                        $existingDoc['entity_ids'] ?? [],
+                        $legacyDoc['entity_ids'] ?? []
+                    )));
+                }
+                $this->getTypesenseClient()->collections[$indexName]->documents[$docId]->update($updateData);
             } else {
                 $this->getTypesenseClient()->collections[$indexName]->documents->create([
                     'id' => $docId,
-                    'tag' => $tag,
-                    'entity_ids' => $entityIds,
+                    'tag' => $qualifiedTagName,
+                    'entity_ids' => array_values(array_unique(array_merge(
+                        $legacyDoc['entity_ids'] ?? [],
+                        $entityIds
+                    ))),
                     'lemmata' => $lemmata,
                 ]);
+            }
+            if ($legacyDoc !== null) {
+                $this->deleteLegacyTagDocument($tag, $indexName);
             }
             return true;
         } catch (\Throwable $e) {

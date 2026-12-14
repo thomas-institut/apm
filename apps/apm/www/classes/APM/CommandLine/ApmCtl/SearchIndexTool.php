@@ -404,7 +404,7 @@ END;
             return;
         }
 
-        $this->printTagInfo($tag, $tagInfo);
+        $this->printTagInfo($tagInfo['tag'] ?? $tag, $tagInfo);
     }
 
     private function getTagSearchManager(): ?\APM\System\Search\TypesenseSearchIndexManager

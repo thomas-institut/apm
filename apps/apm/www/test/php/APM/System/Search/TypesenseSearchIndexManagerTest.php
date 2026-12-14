@@ -250,8 +250,12 @@ class TypesenseSearchIndexManagerTest extends TestCase
             ->with($tableId)
             ->willReturn($ctData);
 
-        $document = $this->createMock(Document::class);
-        $document->expects($this->exactly(2))
+        $qualifiedDocument = $this->createMock(Document::class);
+        $qualifiedDocument->expects($this->exactly(2))
+            ->method('retrieve')
+            ->willThrowException(new \Exception('Not found'));
+        $legacyDocument = $this->createMock(Document::class);
+        $legacyDocument->expects($this->once())
             ->method('retrieve')
             ->willThrowException(new \Exception('Not found'));
 
@@ -264,15 +268,17 @@ class TypesenseSearchIndexManagerTest extends TestCase
                     ($query['include_fields'] ?? null) === 'tag';
             }))
             ->willReturn(['hits' => []]);
-        $documents->expects($this->exactly(2))
+        $documents->expects($this->exactly(3))
             ->method('offsetGet')
-            ->with(md5('tag1'))
-            ->willReturn($document);
+            ->willReturnMap([
+                [md5('system:tag1'), $qualifiedDocument],
+                [md5('tag1'), $legacyDocument],
+            ]);
         $documents->expects($this->once())
             ->method('create')
             ->with([
-                'id' => md5('tag1'),
-                'tag' => 'tag1',
+                'id' => md5('system:tag1'),
+                'tag' => 'system:tag1',
                 'entity_ids' => [],
                 'lemmata' => [
                     [
@@ -293,6 +299,28 @@ class TypesenseSearchIndexManagerTest extends TestCase
 
         $this->assertSame(1, $result->updatesNeeded);
         $this->assertSame(1, $result->updatesPerformed);
+        $this->assertSame(0, $result->deletionsPerformed);
+    }
+
+    public function testUpdateIndexDoesNotDeleteTagsFromOtherScopes(): void
+    {
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => [[
+                'document' => [
+                    'id' => md5('project:private-tag'),
+                    'tag' => 'project:private-tag',
+                ],
+            ]]]);
+        $documents->expects($this->never())->method('offsetGet');
+
+        $collationTableManager = $this->createStub(CollationTableManager::class);
+        $collationTableManager->method('getTablesInfo')->willReturn([]);
+        $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
+
+        $result = $manager->updateIndex(IndexType::Tags, -1);
+
         $this->assertSame(0, $result->deletionsPerformed);
     }
 
@@ -396,7 +424,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
         for ($i = 0; $i < 250; $i++) {
             $firstPageHits[] = [
                 'document' => [
-                    'tag' => "tag$i",
+                    'tag' => "system:tag$i",
                     'entity_ids' => [123],
                     'lemmata' => [[
                         'lemma' => 'lemma',
@@ -408,6 +436,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
                 ],
             ];
         }
+        $firstPageHits[100] = ['document' => ['tag' => 'user:private-tag', 'entity_ids' => [999], 'lemmata' => []]];
         unset($firstPageHits[249]['document']['entity_ids'], $firstPageHits[249]['document']['lemmata']);
 
         $documents = $this->createMock(Documents::class);
@@ -424,16 +453,16 @@ class TypesenseSearchIndexManagerTest extends TestCase
             }))
             ->willReturnOnConsecutiveCalls(
                 ['hits' => $firstPageHits],
-                ['hits' => [['document' => ['tag' => 'last tag', 'entity_ids' => [456], 'lemmata' => []]]]]
+                ['hits' => [['document' => ['tag' => 'system:last tag', 'entity_ids' => [456], 'lemmata' => []]]]]
             );
 
         $manager = $this->createManager($this->createTypesenseClient($documents));
 
         $tags = $manager->getIndexedTags();
 
-        $this->assertCount(251, $tags);
+        $this->assertCount(250, $tags);
         $this->assertSame([
-            'tag' => 'tag0',
+            'tag' => 'system:tag0',
             'entity_ids' => [123],
             'lemmata' => [[
                 'lemma' => 'lemma',
@@ -443,8 +472,15 @@ class TypesenseSearchIndexManagerTest extends TestCase
                 'to' => 3,
             ]],
         ], $tags[0]);
-        $this->assertSame(['tag' => 'tag249', 'entity_ids' => [], 'lemmata' => []], $tags[249]);
-        $this->assertSame(['tag' => 'last tag', 'entity_ids' => [456], 'lemmata' => []], $tags[250]);
+        $this->assertSame(['tag' => 'system:tag101', 'entity_ids' => [123], 'lemmata' => [[
+            'lemma' => 'lemma',
+            'table_id' => 42,
+            'chunk_id' => 1,
+            'from' => 0,
+            'to' => 3,
+        ]]], $tags[100]);
+        $this->assertSame(['tag' => 'system:tag249', 'entity_ids' => [], 'lemmata' => []], $tags[248]);
+        $this->assertSame(['tag' => 'system:last tag', 'entity_ids' => [456], 'lemmata' => []], $tags[249]);
     }
 
     public function testGetIndexedTagsReturnsAnEmptyArrayForAnEmptyIndex(): void
@@ -740,8 +776,8 @@ class TypesenseSearchIndexManagerTest extends TestCase
     public function testGetIndexedTagRetrievesTagDocument(): void
     {
         $documentData = [
-            'id' => md5('tag1'),
-            'tag' => 'tag1',
+            'id' => md5('system:tag1'),
+            'tag' => 'system:tag1',
             'entity_ids' => [],
             'lemmata' => [],
         ];
@@ -754,7 +790,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $documents = $this->createMock(Documents::class);
         $documents->expects($this->once())
             ->method('offsetGet')
-            ->with(md5('tag1'))
+            ->with(md5('system:tag1'))
             ->willReturn($document);
 
         $manager = $this->createManager($this->createTypesenseClient($documents));
@@ -762,11 +798,61 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $this->assertSame($documentData, $manager->getIndexedTag('tag1'));
     }
 
+    public function testGetIndexedTagDoesNotQualifyAlreadyQualifiedSystemTag(): void
+    {
+        $documentData = [
+            'id' => md5('system:tag1'),
+            'tag' => 'system:tag1',
+            'entity_ids' => [],
+            'lemmata' => [],
+        ];
+
+        $document = $this->createMock(Document::class);
+        $document->expects($this->once())
+            ->method('retrieve')
+            ->willReturn($documentData);
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('offsetGet')
+            ->with(md5('system:tag1'))
+            ->willReturn($document);
+
+        $manager = $this->createManager($this->createTypesenseClient($documents));
+
+        $this->assertSame($documentData, $manager->getIndexedTag('system:tag1'));
+    }
+
+    public function testGetIndexedTagDoesNotRewriteOtherQualifiedScopes(): void
+    {
+        $documentData = [
+            'id' => md5('user:tag1'),
+            'tag' => 'user:tag1',
+            'entity_ids' => [],
+            'lemmata' => [],
+        ];
+
+        $document = $this->createMock(Document::class);
+        $document->expects($this->once())
+            ->method('retrieve')
+            ->willReturn($documentData);
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('offsetGet')
+            ->with(md5('user:tag1'))
+            ->willReturn($document);
+
+        $manager = $this->createManager($this->createTypesenseClient($documents));
+
+        $this->assertSame($documentData, $manager->getIndexedTag('user:tag1'));
+    }
+
     public function testDeleteTagFromIndexDeletesTagDocument(): void
     {
         $documentData = [
-            'id' => md5('tag1'),
-            'tag' => 'tag1',
+            'id' => md5('system:tag1'),
+            'tag' => 'system:tag1',
             'entity_ids' => [],
             'lemmata' => [],
         ];
@@ -780,7 +866,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $documents = $this->createMock(Documents::class);
         $documents->expects($this->exactly(2))
             ->method('offsetGet')
-            ->with(md5('tag1'))
+            ->with(md5('system:tag1'))
             ->willReturn($document);
 
         $manager = $this->createManager($this->createTypesenseClient($documents));
@@ -790,8 +876,8 @@ class TypesenseSearchIndexManagerTest extends TestCase
 
     public function testDeleteTagsFromIndexPreservesEntityIdsAndOnlyChangesAffectedDocuments(): void
     {
-        $entityTagId = md5('entity-tag');
-        $removedTagId = md5('removed-tag');
+        $entityTagId = md5('system:entity-tag');
+        $removedTagId = md5('system:removed-tag');
         $documents = $this->createMock(Documents::class);
         $documents->expects($this->once())
             ->method('search')
@@ -807,6 +893,12 @@ class TypesenseSearchIndexManagerTest extends TestCase
                     'tag' => 'unrelated-empty-tag',
                     'entity_ids' => [],
                     'lemmata' => [],
+                ]],
+                ['document' => [
+                    'id' => md5('user:private-tag'),
+                    'tag' => 'user:private-tag',
+                    'entity_ids' => [456],
+                    'lemmata' => [['table_id' => 42, 'lemma' => 'private lemma']],
                 ]],
                 ['document' => [
                     'id' => $removedTagId,
@@ -834,6 +926,349 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $manager = $this->createManager($this->createTypesenseClient($documents));
 
         $manager->deleteTagsFromIndex(42);
+    }
+
+    public function testUpdateTagInIndexMigratesAnUnqualifiedDocumentAndPreservesEntityIds(): void
+    {
+        $lemmata = [['lemma' => 'updated lemma', 'table_id' => 42]];
+        $legacyDocument = $this->createMock(Document::class);
+        $legacyDocument->expects($this->once())
+            ->method('retrieve')
+            ->willReturn([
+                'id' => md5('tag1'),
+                'tag' => 'tag1',
+                'entity_ids' => [123],
+                'lemmata' => [['lemma' => 'old lemma', 'table_id' => 42]],
+            ]);
+        $legacyDocument->expects($this->once())->method('delete');
+
+        $qualifiedDocument = $this->createMock(Document::class);
+        $qualifiedDocument->expects($this->once())
+            ->method('retrieve')
+            ->willThrowException(new \RuntimeException('Not found'));
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->exactly(3))
+            ->method('offsetGet')
+            ->willReturnMap([
+                [md5('system:tag1'), $qualifiedDocument],
+                [md5('tag1'), $legacyDocument],
+            ]);
+        $documents->expects($this->once())
+            ->method('create')
+            ->with([
+                'id' => md5('system:tag1'),
+                'tag' => 'system:tag1',
+                'entity_ids' => [123],
+                'lemmata' => $lemmata,
+            ]);
+
+        $manager = $this->createManager($this->createTypesenseClient($documents));
+
+        $this->assertTrue($manager->updateTagInIndex('tag1', 'en', [], $lemmata));
+    }
+
+    public function testUpdateTagsInIndexCreatesQualifiedDocument(): void
+    {
+        $tableId = 42;
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => '1-5',
+            'title' => 'Edition title',
+            'customApparatuses' => [[
+                'type' => 'criticus',
+                'entries' => [[
+                    'from' => 10,
+                    'to' => 12,
+                    'lemma' => 'test lemma',
+                    'tags' => ['tag1'],
+                ]],
+            ]],
+        ];
+        $collationTableManager = $this->createStub(CollationTableManager::class);
+        $collationTableManager->method('getCollationTableById')->willReturn($ctData);
+
+        $document = $this->createMock(Document::class);
+        $document->expects($this->once())
+            ->method('retrieve')
+            ->willThrowException(new \RuntimeException('Not found'));
+        $legacyDocument = $this->createMock(Document::class);
+        $legacyDocument->expects($this->once())
+            ->method('retrieve')
+            ->willThrowException(new \RuntimeException('Not found'));
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => []]);
+        $documents->expects($this->exactly(2))
+            ->method('offsetGet')
+            ->willReturnMap([
+                [md5('system:tag1'), $document],
+                [md5('tag1'), $legacyDocument],
+            ]);
+        $documents->expects($this->once())
+            ->method('create')
+            ->with($this->callback(function (array $documentData): bool {
+                return ($documentData['id'] ?? null) === md5('system:tag1')
+                    && ($documentData['tag'] ?? null) === 'system:tag1'
+                    && count($documentData['lemmata'] ?? []) === 1;
+            }));
+
+        $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
+
+        $this->assertTrue($manager->updateTagsInIndex($tableId));
+    }
+
+    public function testUpdateTagsInIndexKeepsDocumentWhenTagIsStillUsedByTable(): void
+    {
+        $tableId = 42;
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => '1-5',
+            'title' => 'Edition title',
+            'customApparatuses' => [[
+                'type' => 'criticus',
+                'entries' => [[
+                    'from' => 10,
+                    'to' => 12,
+                    'lemma' => 'current lemma',
+                    'tags' => ['tag1'],
+                ]],
+            ]],
+        ];
+        $collationTableManager = $this->createStub(CollationTableManager::class);
+        $collationTableManager->method('getCollationTableById')->willReturn($ctData);
+
+        $documentData = [
+            'id' => md5('system:tag1'),
+            'tag' => 'system:tag1',
+            'entity_ids' => [],
+            'lemmata' => [['lemma' => 'old lemma', 'table_id' => $tableId]],
+        ];
+        $deleteCalled = false;
+        $updates = [];
+        $document = $this->createMock(Document::class);
+        $document->expects($this->any())
+            ->method('delete')
+            ->willReturnCallback(function () use (&$deleteCalled): array {
+                $deleteCalled = true;
+                return [];
+            });
+        $document->expects($this->any())
+            ->method('update')
+            ->willReturnCallback(function (array $update) use (&$documentData, &$updates): array {
+                $updates[] = $update;
+                $documentData = array_merge($documentData, $update);
+                return [];
+            });
+        $document->expects($this->once())
+            ->method('retrieve')
+            ->willReturnCallback(function () use (&$documentData): array {
+                return $documentData;
+            });
+
+        $legacyDocument = $this->createMock(Document::class);
+        $legacyDocument->expects($this->once())
+            ->method('retrieve')
+            ->willThrowException(new \RuntimeException('Not found'));
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => [['document' => $documentData]]]);
+        $documents->expects($this->exactly(4))
+            ->method('offsetGet')
+            ->willReturnMap([
+                [md5('system:tag1'), $document],
+                [md5('tag1'), $legacyDocument],
+            ]);
+        $documents->expects($this->never())->method('create');
+
+        $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
+
+        $this->assertTrue($manager->updateTagsInIndex($tableId));
+        $this->assertFalse($deleteCalled);
+        $this->assertSame([
+            ['lemmata' => []],
+            [
+                'lemmata' => [
+                    [
+                        'lemma' => 'current lemma',
+                        'table_id' => $tableId,
+                        'chunk_id' => 5,
+                        'from' => 10,
+                        'to' => 12,
+                        'title' => 'Edition title',
+                        'apparatus_type' => 'criticus',
+                    ],
+                ],
+                'entity_ids' => [],
+            ],
+        ], $updates);
+        $this->assertSame([
+            [
+                'lemma' => 'current lemma',
+                'table_id' => $tableId,
+                'chunk_id' => 5,
+                'from' => 10,
+                'to' => 12,
+                'title' => 'Edition title',
+                'apparatus_type' => 'criticus',
+            ],
+        ], $documentData['lemmata']);
+    }
+
+    public function testUpdateTagsInIndexThrowsWhenTagCreationFails(): void
+    {
+        $tableId = 42;
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => '1-5',
+            'title' => 'Edition title',
+            'customApparatuses' => [[
+                'type' => 'criticus',
+                'entries' => [[
+                    'from' => 10,
+                    'to' => 12,
+                    'lemma' => 'current lemma',
+                    'tags' => ['tag1'],
+                ]],
+            ]],
+        ];
+        $collationTableManager = $this->createStub(CollationTableManager::class);
+        $collationTableManager->method('getCollationTableById')->willReturn($ctData);
+
+        $notFoundDocument = $this->createMock(Document::class);
+        $notFoundDocument->expects($this->exactly(2))
+            ->method('retrieve')
+            ->willThrowException(new \RuntimeException('Not found'));
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => []]);
+        $documents->expects($this->exactly(2))
+            ->method('offsetGet')
+            ->willReturnMap([
+                [md5('system:tag1'), $notFoundDocument],
+                [md5('tag1'), $notFoundDocument],
+            ]);
+        $documents->expects($this->once())
+            ->method('create')
+            ->willThrowException(new \RuntimeException('Typesense unavailable'));
+
+        $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
+
+        $this->expectException(SearchManagerException::class);
+        $manager->updateTagsInIndex($tableId);
+    }
+
+    public function testUpdateTagsInIndexThrowsWhenExistingTagUpdateFails(): void
+    {
+        $tableId = 42;
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => '1-5',
+            'title' => 'Edition title',
+            'customApparatuses' => [[
+                'type' => 'criticus',
+                'entries' => [[
+                    'from' => 10,
+                    'to' => 12,
+                    'lemma' => 'current lemma',
+                    'tags' => ['tag1'],
+                ]],
+            ]],
+        ];
+        $collationTableManager = $this->createStub(CollationTableManager::class);
+        $collationTableManager->method('getCollationTableById')->willReturn($ctData);
+
+        $documentData = [
+            'id' => md5('system:tag1'),
+            'tag' => 'system:tag1',
+            'entity_ids' => [],
+            'lemmata' => [['lemma' => 'old lemma', 'table_id' => $tableId]],
+        ];
+        $updateCount = 0;
+        $document = $this->createMock(Document::class);
+        $document->expects($this->exactly(2))
+            ->method('update')
+            ->willReturnCallback(function (array $update) use (&$documentData, &$updateCount): array {
+                if ($updateCount++ === 1) {
+                    throw new \RuntimeException('Typesense unavailable');
+                }
+                $documentData = array_merge($documentData, $update);
+                return [];
+            });
+        $document->expects($this->once())
+            ->method('retrieve')
+            ->willReturnCallback(function () use (&$documentData): array {
+                return $documentData;
+            });
+
+        $legacyDocument = $this->createMock(Document::class);
+        $legacyDocument->expects($this->once())
+            ->method('retrieve')
+            ->willThrowException(new \RuntimeException('Not found'));
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => [['document' => $documentData]]]);
+        $documents->expects($this->exactly(4))
+            ->method('offsetGet')
+            ->willReturnMap([
+                [md5('system:tag1'), $document],
+                [md5('tag1'), $legacyDocument],
+            ]);
+
+        $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
+
+        $this->expectException(SearchManagerException::class);
+        $manager->updateTagsInIndex($tableId);
+    }
+
+    public function testUpdateTagsInIndexThrowsWhenCleanupDeleteFails(): void
+    {
+        $tableId = 42;
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => '1-5',
+            'title' => 'Edition title',
+            'customApparatuses' => [],
+        ];
+        $collationTableManager = $this->createStub(CollationTableManager::class);
+        $collationTableManager->method('getCollationTableById')->willReturn($ctData);
+
+        $document = $this->createMock(Document::class);
+        $document->expects($this->once())
+            ->method('delete')
+            ->willThrowException(new \RuntimeException('Typesense unavailable'));
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => [['document' => [
+                'id' => md5('system:tag1'),
+                'tag' => 'system:tag1',
+                'entity_ids' => [],
+                'lemmata' => [['lemma' => 'old lemma', 'table_id' => $tableId]],
+            ]]]]);
+        $documents->expects($this->once())
+            ->method('offsetGet')
+            ->with(md5('system:tag1'))
+            ->willReturn($document);
+
+        $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
+
+        $this->expectException(SearchManagerException::class);
+        $manager->updateTagsInIndex($tableId);
     }
 
     public function testUpdateExtractedTagInIndexUpdatesTagDocument(): void
@@ -875,8 +1310,8 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $document->expects($this->once())
             ->method('retrieve')
             ->willReturn([
-                'id' => md5('tag1'),
-                'tag' => 'tag1',
+                'id' => md5('system:tag1'),
+                'tag' => 'system:tag1',
                 'entity_ids' => [],
                 'lemmata' => [],
             ]);
@@ -896,11 +1331,18 @@ class TypesenseSearchIndexManagerTest extends TestCase
                 ],
             ]);
 
+        $legacyDocument = $this->createMock(Document::class);
+        $legacyDocument->expects($this->once())
+            ->method('retrieve')
+            ->willThrowException(new \RuntimeException('Not found'));
+
         $documents = $this->createMock(Documents::class);
-        $documents->expects($this->exactly(2))
+        $documents->expects($this->exactly(3))
             ->method('offsetGet')
-            ->with(md5('tag1'))
-            ->willReturn($document);
+            ->willReturnMap([
+                [md5('system:tag1'), $document],
+                [md5('tag1'), $legacyDocument],
+            ]);
 
         $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
 

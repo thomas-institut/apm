@@ -20,6 +20,12 @@ type IndexedTag = {
 };
 
 const TagsCacheTtl = 300;
+const TagsCacheKey = 'Tags:system';
+const SystemTagPrefix = 'system:';
+
+const getVisibleSystemTags = (indexedTags: IndexedTag[]): IndexedTag[] => indexedTags
+  .filter(({tag}) => tag.startsWith(SystemTagPrefix))
+  .map(({tag, ...data}) => ({...data, tag: tag.slice(SystemTagPrefix.length)}));
 
 const createTagEditorAdapter = (): TagEditor => {
   const tagEditor = Object.create(TagEditor.prototype) as TagEditor;
@@ -49,7 +55,7 @@ const getTagStyle = (tag: string, isActive: boolean, tagEditor: TagEditor): Reac
 };
 
 export default function TagsPage() {
-  const {apiClient, localCache, userId} = useContext(AppContext);
+  const {apiClient, localCache} = useContext(AppContext);
   const [filter, setFilter] = useState('');
   const [selectedTagName, setSelectedTagName] = useState<string | null>(null);
   const [tagEditor] = useState(createTagEditorAdapter);
@@ -59,20 +65,19 @@ export default function TagsPage() {
 
   useEffect(() => {
     let isActive = true;
-    const cacheKey = `Tags:${userId}`;
 
     const loadTags = async () => {
       try {
         let cachedTags: IndexedTag[] | null = null;
         try {
-          cachedTags = localCache.retrieve(cacheKey) as IndexedTag[] | null;
+          cachedTags = localCache.retrieve(TagsCacheKey) as IndexedTag[] | null;
         } catch {
           // A cache read failure should fall back to the API.
         }
 
         if (cachedTags !== null) {
           if (isActive) {
-            setTags(cachedTags);
+            setTags(getVisibleSystemTags(cachedTags));
           }
           return;
         }
@@ -91,11 +96,11 @@ export default function TagsPage() {
         }
 
         try {
-          localCache.store(cacheKey, data.tags, TagsCacheTtl);
+          localCache.store(TagsCacheKey, data.tags, TagsCacheTtl);
         } catch {
           // A cache write failure should not prevent displaying successfully loaded tags.
         }
-        setTags(data.tags);
+        setTags(getVisibleSystemTags(data.tags));
       } catch (error) {
         if (!isActive) {
           return;
@@ -114,7 +119,7 @@ export default function TagsPage() {
     return () => {
       isActive = false;
     };
-  }, [apiClient, localCache, userId]);
+  }, [apiClient, localCache]);
 
   // alphabetic order
   const sortedTags = useMemo(() => {

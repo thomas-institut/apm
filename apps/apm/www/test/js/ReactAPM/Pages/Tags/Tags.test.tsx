@@ -100,7 +100,7 @@ describe('TagsPage', () => {
 
     expect(container.textContent).toContain('Loading tags...');
 
-    const tags: IndexedTag[] = [{tag: 'Alpha', entity_ids: [123], lemmata: []}];
+    const tags: IndexedTag[] = [{tag: 'system:Alpha', entity_ids: [123], lemmata: []}];
     await act(async () => {
       resolveResponse({status: 'OK', tags});
       await apiPromise;
@@ -111,7 +111,8 @@ describe('TagsPage', () => {
     expect(container.textContent).toContain('Alpha');
     expect(container.textContent).not.toContain('Loading tags...');
     expect(apiGet).toHaveBeenCalledWith('/api/search/tags', true);
-    expect(localCache.store).toHaveBeenCalledWith('Tags:123', tags, 300);
+    expect(container.textContent).not.toContain('system:');
+    expect(localCache.store).toHaveBeenCalledWith('Tags:system', tags, 300);
   });
 
   it('ignores a pending API response after the page unmounts', async () => {
@@ -129,7 +130,7 @@ describe('TagsPage', () => {
     roots.splice(roots.indexOf(root), 1);
 
     await act(async () => {
-      resolveResponse({status: 'OK', tags: [{tag: 'Alpha', entity_ids: [], lemmata: []}]});
+      resolveResponse({status: 'OK', tags: [{tag: 'system:Alpha', entity_ids: [], lemmata: []}]});
       await apiPromise;
       await Promise.resolve();
     });
@@ -140,15 +141,16 @@ describe('TagsPage', () => {
   it('loads full tag objects but displays, sorts, and filters only tag names', async () => {
     const tags: IndexedTag[] = [
       {
-        tag: 'Zeta',
+        tag: 'system:Zeta',
         entity_ids: [123],
         lemmata: [{lemma: 'hidden lemma', table_id: 42, chunk_id: 1, from: 0, to: 3}],
       },
       {
-        tag: 'Alpha',
+        tag: 'system:Alpha',
         entity_ids: [456],
         lemmata: [{lemma: 'another hidden lemma', table_id: 43, chunk_id: 2, from: 4, to: 5}],
       },
+      {tag: 'project:Hidden', entity_ids: [999], lemmata: []},
     ];
     apiGet.mockResolvedValue({status: 'OK', tags});
 
@@ -158,6 +160,8 @@ describe('TagsPage', () => {
     expect(apiGet).toHaveBeenCalledOnce();
     expect(apiGet).toHaveBeenCalledWith('/api/search/tags', true);
     expect(Array.from(container.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Alpha', 'Zeta']);
+    expect(container.textContent).not.toContain('system:');
+    expect(container.textContent).not.toContain('Hidden');
     expect(container.textContent).not.toContain('123');
     expect(container.textContent).not.toContain('hidden lemma');
 
@@ -173,18 +177,20 @@ describe('TagsPage', () => {
 
   it('uses complete cached tag objects without making an API request', async () => {
     const tags: IndexedTag[] = [{
-      tag: 'Cached',
+      tag: 'system:Cached',
       entity_ids: [123],
       lemmata: [{lemma: 'cached lemma', table_id: 42, chunk_id: 1, from: 0, to: 3}],
-    }];
+    }, {tag: 'user:Private', entity_ids: [456], lemmata: []}];
     localCache.retrieve.mockReturnValue(tags);
 
     const {container} = await mount();
     await flushUpdates();
 
     expect(apiGet).not.toHaveBeenCalled();
-    expect(localCache.retrieve).toHaveBeenCalledWith('Tags:123');
+    expect(localCache.retrieve).toHaveBeenCalledWith('Tags:system');
     expect(localCache.store).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain('system:');
+    expect(container.textContent).not.toContain('Private');
     await act(async () => container.querySelector('button')?.click());
     expect(container.textContent).toContain('123');
     expect(container.textContent).toContain('cached lemma');
@@ -204,9 +210,9 @@ describe('TagsPage', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
     const expiringCache = new WebStorageKeyCache('local', 'tags-cache-test', 'tags-cache-test:');
-    expiringCache.store('Tags:123', [{tag: 'Expired', entity_ids: [], lemmata: []}], 1);
+    expiringCache.store('Tags:system', [{tag: 'system:Expired', entity_ids: [], lemmata: []}], 1);
     vi.setSystemTime(new Date('2026-01-01T00:00:02Z'));
-    const tags: IndexedTag[] = [{tag: 'Fresh', entity_ids: [789], lemmata: []}];
+    const tags: IndexedTag[] = [{tag: 'system:Fresh', entity_ids: [789], lemmata: []}];
     apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount(createAppContext(123, expiringCache));
@@ -215,25 +221,46 @@ describe('TagsPage', () => {
     expect(apiGet).toHaveBeenCalledWith('/api/search/tags', true);
     expect(container.textContent).toContain('Fresh');
     expect(container.textContent).not.toContain('Expired');
-    expiringCache.delete('Tags:123');
+    expiringCache.delete('Tags:system');
   });
 
-  it('fetches after a cache miss and keeps cache entries user-specific', async () => {
-    const tags: IndexedTag[] = [{tag: 'Beta', entity_ids: [456], lemmata: []}];
+  it('uses the shared system cache key independently of the user ID', async () => {
+    const tags: IndexedTag[] = [{tag: 'system:Beta', entity_ids: [456], lemmata: []}];
+    localCache.retrieve.mockReturnValue(tags);
+
+    const context = createAppContext(456);
+    const {container, root} = await mount(context);
+    await flushUpdates();
+
+    expect(localCache.retrieve).toHaveBeenCalledWith('Tags:system');
+    expect(apiGet).not.toHaveBeenCalled();
+    expect(localCache.store).not.toHaveBeenCalled();
+
+    await act(async () => {
+      root.render(<AppContext.Provider value={{...context, userId: 789}}><TagsPage/></AppContext.Provider>);
+    });
+    await flushUpdates();
+
+    expect(localCache.retrieve).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Beta');
+  });
+
+  it('fetches after a cache miss and stores under the shared system key', async () => {
+    const tags: IndexedTag[] = [{tag: 'system:Beta', entity_ids: [456], lemmata: []}];
     localCache.retrieve.mockReturnValue(null);
     apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount(createAppContext(456));
     await flushUpdates();
 
-    expect(localCache.retrieve).toHaveBeenCalledWith('Tags:456');
+    expect(localCache.retrieve).toHaveBeenCalledWith('Tags:system');
     expect(apiGet).toHaveBeenCalledWith('/api/search/tags', true);
-    expect(localCache.store).toHaveBeenCalledWith('Tags:456', tags, 300);
+    expect(localCache.store).toHaveBeenCalledWith('Tags:system', tags, 300);
     expect(container.textContent).toContain('Beta');
   });
 
   it('shows successfully loaded tags even if storing them in the cache fails', async () => {
-    const tags: IndexedTag[] = [{tag: 'Alpha', entity_ids: [123], lemmata: []}];
+    const tags: IndexedTag[] = [{tag: 'system:Alpha', entity_ids: [123], lemmata: []}];
     apiGet.mockResolvedValue({status: 'OK', tags});
     localCache.store.mockImplementation(() => {
       throw new Error('Local storage unavailable');
@@ -248,7 +275,7 @@ describe('TagsPage', () => {
 
   it('shows entity IDs and linked lemmata when a tag is selected', async () => {
     const tags: IndexedTag[] = [{
-      tag: 'Alpha',
+      tag: 'system:Alpha',
       entity_ids: [123, 456],
       lemmata: [
         {lemma: 'lemma one', table_id: 42, chunk_id: 1, from: 0, to: 3, title: 'Edition One', apparatus_type: 'criticus'},
@@ -295,9 +322,9 @@ describe('TagsPage', () => {
 
   it('moves the selected tag to the detail heading and switches or clears it', async () => {
     const tags: IndexedTag[] = [
-      {tag: 'Alpha', entity_ids: [123], lemmata: []},
-      {tag: 'Beta', entity_ids: [456], lemmata: []},
-      {tag: 'Gamma', entity_ids: [789], lemmata: []},
+      {tag: 'system:Alpha', entity_ids: [123], lemmata: []},
+      {tag: 'system:Beta', entity_ids: [456], lemmata: []},
+      {tag: 'system:Gamma', entity_ids: [789], lemmata: []},
     ];
     const alphaPalette = {
       chipBackground: 'rgb(1, 2, 3)',
@@ -395,7 +422,7 @@ describe('TagsPage', () => {
 
   it('clears the selected tag on blank-area clicks and keeps interactive clicks', async () => {
     const tags: IndexedTag[] = [{
-      tag: 'Alpha',
+      tag: 'system:Alpha',
       entity_ids: [123],
       lemmata: [{lemma: 'lemma one', table_id: 42, chunk_id: 1, from: 0, to: 3}],
     }];
@@ -439,8 +466,8 @@ describe('TagsPage', () => {
 
   it('keeps every unselected chip at normal saturation while a tag is selected', async () => {
     const tags: IndexedTag[] = [
-      {tag: 'Alpha', entity_ids: [123], lemmata: []},
-      {tag: 'Beta', entity_ids: [456], lemmata: []},
+      {tag: 'system:Alpha', entity_ids: [123], lemmata: []},
+      {tag: 'system:Beta', entity_ids: [456], lemmata: []},
     ];
     apiGet.mockResolvedValue({status: 'OK', tags});
 
@@ -456,12 +483,12 @@ describe('TagsPage', () => {
   it('renders only available associations and clears a selection hidden by the filter', async () => {
     const tags: IndexedTag[] = [
       {
-        tag: 'Alpha',
+        tag: 'system:Alpha',
         entity_ids: [],
         lemmata: [{lemma: 'lemma one', table_id: 42, chunk_id: 1, from: 0, to: 3}],
       },
-      {tag: 'Beta', entity_ids: [456], lemmata: []},
-      {tag: 'Gamma', entity_ids: [], lemmata: []},
+      {tag: 'system:Beta', entity_ids: [456], lemmata: []},
+      {tag: 'system:Gamma', entity_ids: [], lemmata: []},
     ];
     apiGet.mockResolvedValue({status: 'OK', tags});
 
@@ -505,8 +532,8 @@ describe('TagsPage', () => {
 
   it('restores normal chip colors when the selected tag is filtered out', async () => {
     const tags: IndexedTag[] = [
-      {tag: 'Alpha', entity_ids: [123], lemmata: []},
-      {tag: 'Beta', entity_ids: [456], lemmata: []},
+      {tag: 'system:Alpha', entity_ids: [123], lemmata: []},
+      {tag: 'system:Beta', entity_ids: [456], lemmata: []},
     ];
     apiGet.mockResolvedValue({status: 'OK', tags});
 
@@ -536,7 +563,7 @@ describe('TagsPage', () => {
   });
 
   it('keeps the single filtered tag as a match while it is displayed in the detail heading', async () => {
-    const tags: IndexedTag[] = [{tag: 'Alpha', entity_ids: [123], lemmata: []}];
+    const tags: IndexedTag[] = [{tag: 'system:Alpha', entity_ids: [123], lemmata: []}];
     apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount();

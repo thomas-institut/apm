@@ -4,10 +4,12 @@
 
 import {act} from 'react';
 import {createRoot, Root} from 'react-dom/client';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import TagsPage from '@/ReactAPM/Pages/Tags/Tags';
 import {TagEditor} from '@/widgets/TagEditor';
 import {urlGen} from '@/pages/common/SiteUrlGen';
+import {AppContext, AppContextProps} from '@/ReactAPM/App';
+import {WebStorageKeyCache} from '@/toolbox/KeyCache/WebStorageKeyCache';
 
 // @ts-expect-error test-only global binding
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,23 +29,41 @@ type IndexedTag = {
 };
 
 const roots: Root[] = [];
+type ApiGet = (url: string, forceGet?: boolean) => Promise<unknown>;
 
-const mount = async (): Promise<{container: HTMLElement; root: Root}> => {
+const apiGet = vi.fn<ApiGet>();
+const localCache = {
+  retrieve: vi.fn<(key: string) => unknown | null>(),
+  store: vi.fn<(key: string, data: unknown, ttl: number) => void>(),
+};
+
+const createAppContext = (
+  userId = 123,
+  cache: AppContextProps['localCache'] | typeof localCache = localCache
+): AppContextProps => ({
+  devMode: false,
+  userId,
+  userName: 'Test user',
+  userIsAdmin: false,
+  userCanManageUsers: false,
+  baseUrl: '',
+  apiBaseUrl: '',
+  reactAppBaseUrl: '',
+  localCache: cache as unknown as AppContextProps['localCache'],
+  apiClient: {get: apiGet} as unknown as AppContextProps['apiClient'],
+  versionTag: '',
+});
+
+const mount = async (context: AppContextProps = createAppContext()): Promise<{container: HTMLElement; root: Root}> => {
   document.body.innerHTML = '<div id="root"></div>';
   const container = document.getElementById('root') as HTMLElement;
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(<TagsPage/>);
+    root.render(<AppContext.Provider value={context}><TagsPage/></AppContext.Provider>);
   });
   return {container, root};
 };
-
-const createResponse = (data: unknown, ok = true, status = 200): Response => ({
-  ok,
-  status,
-  json: vi.fn().mockResolvedValue(data),
-} as unknown as Response);
 
 const flushUpdates = async (): Promise<void> => {
   await act(async () => {
@@ -52,7 +72,14 @@ const flushUpdates = async (): Promise<void> => {
   });
 };
 
+beforeEach(() => {
+  apiGet.mockReset().mockResolvedValue({status: 'OK', tags: []});
+  localCache.retrieve.mockReset().mockReturnValue(null);
+  localCache.store.mockReset();
+});
+
 afterEach(async () => {
+  vi.useRealTimers();
   await act(async () => {
     roots.splice(0).forEach(root => root.unmount());
   });
@@ -63,11 +90,11 @@ afterEach(async () => {
 
 describe('TagsPage', () => {
   it('shows loading while the tag request is pending', async () => {
-    let resolveResponse!: (response: Response) => void;
-    const fetchPromise = new Promise<Response>(resolve => {
+    let resolveResponse!: (response: unknown) => void;
+    const apiPromise = new Promise<unknown>(resolve => {
       resolveResponse = resolve;
     });
-    vi.stubGlobal('fetch', vi.fn().mockReturnValue(fetchPromise));
+    apiGet.mockReturnValue(apiPromise);
 
     const {container} = await mount();
 
@@ -75,31 +102,39 @@ describe('TagsPage', () => {
 
     const tags: IndexedTag[] = [{tag: 'Alpha', entity_ids: [123], lemmata: []}];
     await act(async () => {
-      resolveResponse(createResponse({status: 'OK', tags}));
-      await fetchPromise;
+      resolveResponse({status: 'OK', tags});
+      await apiPromise;
       await Promise.resolve();
       await Promise.resolve();
     });
 
     expect(container.textContent).toContain('Alpha');
     expect(container.textContent).not.toContain('Loading tags...');
+    expect(apiGet).toHaveBeenCalledWith('/api/search/tags', true);
+    expect(localCache.store).toHaveBeenCalledWith('Tags:123', tags, 300);
   });
 
-  it('aborts the pending request when the page unmounts', async () => {
-    const fetchMock = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-    }));
-    vi.stubGlobal('fetch', fetchMock);
+  it('ignores a pending API response after the page unmounts', async () => {
+    let resolveResponse!: (response: unknown) => void;
+    const apiPromise = new Promise<unknown>(resolve => {
+      resolveResponse = resolve;
+    });
+    apiGet.mockReturnValue(apiPromise);
 
     const {root} = await mount();
-    const signal = fetchMock.mock.calls[0][1]?.signal;
 
     await act(async () => {
       root.unmount();
     });
     roots.splice(roots.indexOf(root), 1);
 
-    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      resolveResponse({status: 'OK', tags: [{tag: 'Alpha', entity_ids: [], lemmata: []}]});
+      await apiPromise;
+      await Promise.resolve();
+    });
+
+    expect(localCache.store).not.toHaveBeenCalled();
   });
 
   it('loads full tag objects but displays, sorts, and filters only tag names', async () => {
@@ -115,14 +150,13 @@ describe('TagsPage', () => {
         lemmata: [{lemma: 'another hidden lemma', table_id: 43, chunk_id: 2, from: 4, to: 5}],
       },
     ];
-    const fetchMock = vi.fn().mockResolvedValue(createResponse({status: 'OK', tags}));
-    vi.stubGlobal('fetch', fetchMock);
+    apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount();
     await flushUpdates();
 
-    expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock).toHaveBeenCalledWith('/api/search/tags', expect.objectContaining({signal: expect.any(AbortSignal)}));
+    expect(apiGet).toHaveBeenCalledOnce();
+    expect(apiGet).toHaveBeenCalledWith('/api/search/tags', true);
     expect(Array.from(container.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Alpha', 'Zeta']);
     expect(container.textContent).not.toContain('123');
     expect(container.textContent).not.toContain('hidden lemma');
@@ -137,6 +171,81 @@ describe('TagsPage', () => {
     expect(Array.from(container.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Alpha']);
   });
 
+  it('uses complete cached tag objects without making an API request', async () => {
+    const tags: IndexedTag[] = [{
+      tag: 'Cached',
+      entity_ids: [123],
+      lemmata: [{lemma: 'cached lemma', table_id: 42, chunk_id: 1, from: 0, to: 3}],
+    }];
+    localCache.retrieve.mockReturnValue(tags);
+
+    const {container} = await mount();
+    await flushUpdates();
+
+    expect(apiGet).not.toHaveBeenCalled();
+    expect(localCache.retrieve).toHaveBeenCalledWith('Tags:123');
+    expect(localCache.store).not.toHaveBeenCalled();
+    await act(async () => container.querySelector('button')?.click());
+    expect(container.textContent).toContain('123');
+    expect(container.textContent).toContain('cached lemma');
+  });
+
+  it('treats a cached empty array as a valid cache hit', async () => {
+    localCache.retrieve.mockReturnValue([]);
+
+    const {container} = await mount();
+    await flushUpdates();
+
+    expect(container.textContent).toContain('No tags found.');
+    expect(apiGet).not.toHaveBeenCalled();
+  });
+
+  it('fetches again after the local cache entry expires', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const expiringCache = new WebStorageKeyCache('local', 'tags-cache-test', 'tags-cache-test:');
+    expiringCache.store('Tags:123', [{tag: 'Expired', entity_ids: [], lemmata: []}], 1);
+    vi.setSystemTime(new Date('2026-01-01T00:00:02Z'));
+    const tags: IndexedTag[] = [{tag: 'Fresh', entity_ids: [789], lemmata: []}];
+    apiGet.mockResolvedValue({status: 'OK', tags});
+
+    const {container} = await mount(createAppContext(123, expiringCache));
+    await flushUpdates();
+
+    expect(apiGet).toHaveBeenCalledWith('/api/search/tags', true);
+    expect(container.textContent).toContain('Fresh');
+    expect(container.textContent).not.toContain('Expired');
+    expiringCache.delete('Tags:123');
+  });
+
+  it('fetches after a cache miss and keeps cache entries user-specific', async () => {
+    const tags: IndexedTag[] = [{tag: 'Beta', entity_ids: [456], lemmata: []}];
+    localCache.retrieve.mockReturnValue(null);
+    apiGet.mockResolvedValue({status: 'OK', tags});
+
+    const {container} = await mount(createAppContext(456));
+    await flushUpdates();
+
+    expect(localCache.retrieve).toHaveBeenCalledWith('Tags:456');
+    expect(apiGet).toHaveBeenCalledWith('/api/search/tags', true);
+    expect(localCache.store).toHaveBeenCalledWith('Tags:456', tags, 300);
+    expect(container.textContent).toContain('Beta');
+  });
+
+  it('shows successfully loaded tags even if storing them in the cache fails', async () => {
+    const tags: IndexedTag[] = [{tag: 'Alpha', entity_ids: [123], lemmata: []}];
+    apiGet.mockResolvedValue({status: 'OK', tags});
+    localCache.store.mockImplementation(() => {
+      throw new Error('Local storage unavailable');
+    });
+
+    const {container} = await mount();
+    await flushUpdates();
+
+    expect(container.textContent).toContain('Alpha');
+    expect(container.textContent).not.toContain('Error loading tags.');
+  });
+
   it('shows entity IDs and linked lemmata when a tag is selected', async () => {
     const tags: IndexedTag[] = [{
       tag: 'Alpha',
@@ -146,7 +255,7 @@ describe('TagsPage', () => {
         {lemma: 'lemma two', table_id: 43, chunk_id: 2, from: 4, to: 5, apparatus_type: 'criticus'},
       ],
     }];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+    apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount();
     await flushUpdates();
@@ -202,7 +311,7 @@ describe('TagsPage', () => {
     const getTagColorPalette = vi.spyOn(TagEditor.prototype, 'getTagColorPalette')
       .mockReturnValue(alphaPalette);
     const setTagActivationStatus = vi.spyOn(TagEditor.prototype, 'setTagActivationStatus');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+    apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount();
     await flushUpdates();
@@ -291,7 +400,7 @@ describe('TagsPage', () => {
       lemmata: [{lemma: 'lemma one', table_id: 42, chunk_id: 1, from: 0, to: 3}],
     }];
     const setTagActivationStatus = vi.spyOn(TagEditor.prototype, 'setTagActivationStatus');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+    apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount();
     await flushUpdates();
@@ -333,7 +442,7 @@ describe('TagsPage', () => {
       {tag: 'Alpha', entity_ids: [123], lemmata: []},
       {tag: 'Beta', entity_ids: [456], lemmata: []},
     ];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+    apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount();
     await flushUpdates();
@@ -354,7 +463,7 @@ describe('TagsPage', () => {
       {tag: 'Beta', entity_ids: [456], lemmata: []},
       {tag: 'Gamma', entity_ids: [], lemmata: []},
     ];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+    apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount();
     await flushUpdates();
@@ -399,7 +508,7 @@ describe('TagsPage', () => {
       {tag: 'Alpha', entity_ids: [123], lemmata: []},
       {tag: 'Beta', entity_ids: [456], lemmata: []},
     ];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+    apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount();
     await flushUpdates();
@@ -428,7 +537,7 @@ describe('TagsPage', () => {
 
   it('keeps the single filtered tag as a match while it is displayed in the detail heading', async () => {
     const tags: IndexedTag[] = [{tag: 'Alpha', entity_ids: [123], lemmata: []}];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags})));
+    apiGet.mockResolvedValue({status: 'OK', tags});
 
     const {container} = await mount();
     await flushUpdates();
@@ -446,7 +555,8 @@ describe('TagsPage', () => {
     expect(Array.from(container.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Alpha']);
     expect(container.textContent).not.toContain('No tags match the filter.');
 
-    await act(async () => container.querySelector('h2 button')?.click());
+    const selectedTagButton = container.querySelector('h2 button') as HTMLButtonElement;
+    await act(async () => selectedTagButton.click());
 
     expect(container.querySelector('h2')).toBeNull();
     expect(Array.from(container.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Alpha']);
@@ -454,7 +564,7 @@ describe('TagsPage', () => {
   });
 
   it('shows the empty-index message for an empty successful response', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'OK', tags: []})));
+    apiGet.mockResolvedValue({status: 'OK', tags: []});
 
     const {container} = await mount();
     await flushUpdates();
@@ -463,25 +573,27 @@ describe('TagsPage', () => {
     expect(container.textContent).not.toContain('Error loading tags.');
   });
 
-  it('shows an error for an HTTP failure instead of treating it as an empty index', async () => {
+  it('shows an error for an API client failure instead of treating it as an empty index', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'Typesense query problem'}, false, 500)));
+    apiGet.mockRejectedValue(new Error('Typesense query problem'));
 
     const {container} = await mount();
     await flushUpdates();
 
     expect(container.textContent).toContain('Error loading tags.');
     expect(container.textContent).not.toContain('No tags found.');
+    expect(localCache.store).not.toHaveBeenCalled();
   });
 
   it('shows an error for a non-OK API status', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createResponse({status: 'Typesense query problem', tags: []})));
+    apiGet.mockResolvedValue({status: 'Typesense query problem', tags: []});
 
     const {container} = await mount();
     await flushUpdates();
 
     expect(container.textContent).toContain('Error loading tags.');
     expect(container.textContent).not.toContain('No tags found.');
+    expect(localCache.store).not.toHaveBeenCalled();
   });
 });

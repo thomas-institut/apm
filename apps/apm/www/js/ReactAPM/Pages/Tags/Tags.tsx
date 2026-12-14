@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import NormalPageContainer from "@/ReactAPM/NormalPageContainer";
 import { Form } from 'react-bootstrap';
 import { TagEditor } from '@/widgets/TagEditor';
 import { urlGen } from '@/pages/common/SiteUrlGen';
+import { AppContext } from '@/ReactAPM/App';
 
 type IndexedTag = {
   tag: string;
@@ -17,6 +18,8 @@ type IndexedTag = {
     apparatus_type?: string;
   }>;
 };
+
+const TagsCacheTtl = 300;
 
 const createTagEditorAdapter = (): TagEditor => {
   const tagEditor = Object.create(TagEditor.prototype) as TagEditor;
@@ -46,6 +49,7 @@ const getTagStyle = (tag: string, isActive: boolean, tagEditor: TagEditor): Reac
 };
 
 export default function TagsPage() {
+  const {apiClient, localCache, userId} = useContext(AppContext);
   const [filter, setFilter] = useState('');
   const [selectedTagName, setSelectedTagName] = useState<string | null>(null);
   const [tagEditor] = useState(createTagEditorAdapter);
@@ -55,17 +59,25 @@ export default function TagsPage() {
 
   useEffect(() => {
     let isActive = true;
-    const abortController = new AbortController();
+    const cacheKey = `Tags:${userId}`;
 
-    // load tags from typesense index
     const loadTags = async () => {
       try {
-        const response = await fetch(urlGen.apiSearchTags(), {signal: abortController.signal});
-        if (!response.ok) {
-          throw new Error(`Request failed with status ${response.status}`);
+        let cachedTags: IndexedTag[] | null = null;
+        try {
+          cachedTags = localCache.retrieve(cacheKey) as IndexedTag[] | null;
+        } catch {
+          // A cache read failure should fall back to the API.
         }
 
-        const data = await response.json() as {
+        if (cachedTags !== null) {
+          if (isActive) {
+            setTags(cachedTags);
+          }
+          return;
+        }
+
+        const data = await apiClient.get(urlGen.apiSearchTags(), true) as {
           status: string;
           tags?: IndexedTag[];
           errorData?: string;
@@ -74,9 +86,16 @@ export default function TagsPage() {
           throw new Error(data.errorData ?? `Tags API returned status '${data.status}'`);
         }
 
-        if (isActive) {
-          setTags(data.tags);
+        if (!isActive) {
+          return;
         }
+
+        try {
+          localCache.store(cacheKey, data.tags, TagsCacheTtl);
+        } catch {
+          // A cache write failure should not prevent displaying successfully loaded tags.
+        }
+        setTags(data.tags);
       } catch (error) {
         if (!isActive) {
           return;
@@ -94,9 +113,8 @@ export default function TagsPage() {
 
     return () => {
       isActive = false;
-      abortController.abort();
     };
-  }, []);
+  }, [apiClient, localCache, userId]);
 
   // alphabetic order
   const sortedTags = useMemo(() => {

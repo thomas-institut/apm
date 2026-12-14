@@ -17,6 +17,7 @@ class LoggerFactory
 {
 
     private static array $serverLoggerFields = [
+        'host' => 'HTTP_HOST',
         'method' => 'REQUEST_METHOD',
         'url' => 'REQUEST_URI',
         'ip' => 'REMOTE_ADDR',
@@ -55,7 +56,13 @@ class LoggerFactory
             $logger->pushHandler($phpLog); // @codeCoverageIgnore
         }
 
-        $logger->pushProcessor(new WebProcessor(null, self::$serverLoggerFields));
+        $fields = self::$serverLoggerFields;
+
+        if (isset($_SERVER['HTTP_X_REAL_IP'])) {
+            $fields['ip'] = $_SERVER['HTTP_X_REAL_IP'];
+        }
+
+        $logger->pushProcessor(new WebProcessor(null, $fields));
 
         return $logger;
     }

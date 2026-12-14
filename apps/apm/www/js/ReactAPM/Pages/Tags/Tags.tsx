@@ -18,7 +18,6 @@ type IndexedTag = {
   }>;
 };
 
-// Reuse TagEditor's palette and active-state methods without rendering a second widget.
 const createTagEditorAdapter = (): TagEditor => {
   const tagEditor = Object.create(TagEditor.prototype) as TagEditor;
   Object.assign(tagEditor, {
@@ -58,6 +57,7 @@ export default function TagsPage() {
     let isActive = true;
     const abortController = new AbortController();
 
+    // load tags from typesense index
     const loadTags = async () => {
       try {
         const response = await fetch(urlGen.apiSearchTags(), {signal: abortController.signal});
@@ -114,6 +114,7 @@ export default function TagsPage() {
 
   const selectedTag = tags.find(tag => tag.tag === selectedTagName) ?? null;
 
+  // deactivate activated tags via document click
   useEffect(() => {
     if (!selectedTagName) {
       return;

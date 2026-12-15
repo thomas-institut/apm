@@ -147,7 +147,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
             $this->getTypesenseClient()->collections[$indexName]->documents->create([
                 'table_id' => (string)$tableId,
                 'chunk' => (int)$chunk,
-                'creator' => $editorId,
+                'creator' => (string)$editorId,
                 'title' => $title,
                 'lang' => $langCode,
                 'edition_tokens' => $lemmatizationResult->tokens,

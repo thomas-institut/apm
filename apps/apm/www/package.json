@@ -11,8 +11,7 @@
     "test:playwright": "playwright test --workers=1",
     "test:run": "vitest run",
     "test:watch": "vitest",
-    "build:dev": "vite build --base=/dist",
-    "build": "vite build",
+    "build": "vite build --base=./",
     "dev": "vite"
   },
   "author": "Rafael Nájera <rafael.najera@uni-koeln.de>",

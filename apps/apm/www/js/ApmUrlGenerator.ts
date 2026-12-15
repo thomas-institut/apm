@@ -121,6 +121,10 @@ export class ApmUrlGenerator {
     return this.base + '/search';
   }
 
+  siteTags() {
+    return this.base + '/tags';
+  }
+
   siteHelp() {
     return this.base + '/help';
   }
@@ -512,6 +516,10 @@ export class ApmUrlGenerator {
 
   apiSearchEditionTitles() {
     return `${this.apiBase}/search/editions`;
+  }
+
+  apiSearchTags() {
+    return `${this.apiBase}/search/tags`;
   }
 
   apiPeopleSaveData() {

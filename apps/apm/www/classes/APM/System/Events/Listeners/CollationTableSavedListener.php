@@ -5,6 +5,7 @@ namespace APM\System\Events\Listeners;
 use APM\System\Events\CollationTableSavedPayload;
 use APM\System\Events\EventListener;
 use APM\System\Jobs\UpdateApiSearchEditionsIndexJob;
+use APM\System\Jobs\UpdateApiSearchTagsIndexJob;
 use APM\System\Jobs\UpdateApiSearchTranscribersAndTranscriptionsCacheJob;
 use APM\System\Jobs\UpdateApiUsersCtDataForUserJob;
 use InvalidArgumentException;
@@ -47,6 +48,7 @@ final readonly class CollationTableSavedListener implements EventListener
             20
         );
         $this->jobQueueManager->scheduleJob(UpdateApiSearchEditionsIndexJob::class, '', [$payload->ctId], 0, 3, 20);
+        $this->jobQueueManager->scheduleJob(UpdateApiSearchTagsIndexJob::class, '', [$payload->ctId], 0, 3, 20);
         $this->jobQueueManager->scheduleJob(
             UpdateApiSearchTranscribersAndTranscriptionsCacheJob::class,
             '',

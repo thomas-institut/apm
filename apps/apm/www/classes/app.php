@@ -19,6 +19,7 @@ use APM\Api\ApiWorks;
 use APM\Site\SiteChunkPage;
 use APM\Site\SiteCollationTable;
 use APM\Site\SiteDocuments;
+use APM\Site\SiteMonitoring;
 use APM\Site\SitePageViewer;
 use APM\Site\SitePeople;
 use APM\Site\SiteReact;
@@ -1389,4 +1390,6 @@ function createSiteUnauthenticatedRoutes(App $app): void
         ->setName('login');
 
     $app->get('/app-settings', [SiteSettings::class, 'getSiteSettings']);
+
+    $app->get('/ping', [SiteMonitoring::class, 'ping']);
 }

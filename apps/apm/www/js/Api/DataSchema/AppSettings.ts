@@ -10,4 +10,13 @@ export interface AppSettings {
   versionDate: string;
   versionExtra: string;
   cacheDataId: string;
+  urls: {
+    apmWiki: string;
+    bilderberg: string;
+    uniKoeln: string;
+    localImageRepository: string;
+    fontCss: string;
+    thomasInstitut: string;
+    averroesProjectWebsite: string;
+  };
 }

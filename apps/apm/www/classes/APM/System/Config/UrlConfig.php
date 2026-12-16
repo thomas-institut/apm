@@ -12,7 +12,7 @@ final readonly class UrlConfig
                                 public string $uniKoeln = 'https://www.uni-koeln.de',
                                 public string $localImageRepository = '/localrep',
                                 public string $fontCss = '/fonts/css/all.css',
-                                public string $apmWiki = '/apm/wiki',
+                                public string $apmWiki = 'https://averroes.uni-koeln.de/apm/wiki',
                                 public string $averroesProjectWebsite = 'https://averroes.uni-koeln.de',
                                 public string $thomasInstitut = 'https://www.thomasinstitut.uni-koeln.de')
     {

@@ -27,7 +27,7 @@ export default function Help() {
       <h4 style={{marginTop: '1em'}}>How to get help</h4>
       <ul>
         <li>User guides can be found in the APM's wiki: <a
-          href={appContext.urls.apmWiki}>[ WIKI ]</a></li>
+          href={appContext.urls.apmWiki}>{appContext.urls.apmWiki}</a></li>
         <li>If your question or concern is not addressed in the Wiki, or if you found a problem you want to report,
           please create an issue on Github: <a
             href={'https://github.com/thomas-institut/apm/issues'}>https://github.com/thomas-institut/apm/issues</a>

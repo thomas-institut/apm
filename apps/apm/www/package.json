@@ -1,6 +1,6 @@
 {
   "name": "apm-frontend",
-  "version": "1.5.8",
+  "version": "1.5.9",
   "description": "Averroes Project Manager",
   "directories": {
     "test": "test"

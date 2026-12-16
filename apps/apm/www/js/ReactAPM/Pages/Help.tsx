@@ -14,11 +14,11 @@ export default function Help() {
       <p>This is APM version <b>{appContext.versionTag}</b></p>
 
       <p>
-        APM is open source software developed at the <a href={'https://thomasinstitut.uni-koeln.de/'}
+        APM is open source software developed at the <a href={appContext.urls.thomasInstitut}
                                                         title={'Thomas-Institut'}>Thomas-Institut</a> of the <a
-        href={'https://uni-koeln.de'} title={"Uni Köln"}>University of Cologne</a>.
+        href={appContext.urls.uniKoeln} title={"Uni Köln"}>University of Cologne</a>.
         It is the main tool for the creation of transcriptions and critical editions in the <a
-        href="https://averroes.uni-koeln.de" title={'Averroes Project'}>Averroes Project</a>.
+        href={appContext.urls.averroesProjectWebsite} title={'Averroes Project'}>Averroes Project</a>.
       </p><p>
       Code and further technical information can be found in the project's <a
       href="https://github.com/thomas-institut/apm/" title={"APM's Github Page"}>GitHub page</a>.
@@ -27,7 +27,7 @@ export default function Help() {
       <h4 style={{marginTop: '1em'}}>How to get help</h4>
       <ul>
         <li>User guides can be found in the APM's wiki: <a
-          href={'https://averroes.uni-koeln.de/apm/wiki'}>https://averroes.uni-koeln.de/apm/wiki</a></li>
+          href={appContext.urls.apmWiki}>[ WIKI ]</a></li>
         <li>If your question or concern is not addressed in the Wiki, or if you found a problem you want to report,
           please create an issue on Github: <a
             href={'https://github.com/thomas-institut/apm/issues'}>https://github.com/thomas-institut/apm/issues</a>
@@ -61,13 +61,13 @@ export default function Help() {
 
       <p>APM is hosted at the University of Cologne, the
         university's general provisions for data privacy and protection apply as well: <a
-          href={'https://uni-koeln.de/en/privacy-protection-statement'}>
+          href={appContext.urls.uniKoeln + '/en/privacy-protection-statement'}>
           University of Cologne's Privacy Protection Statement</a></p>
 
       <h4 style={{marginTop: '1em'}}>Impressum</h4>
 
       The Averroes Edition Project is responsible for this service. Refer to the <a
-      href="https://averroes.uni-koeln.de/impressum"
+      href={ appContext.urls.averroesProjectWebsite + "/impressum"}
       title={'Averroes Project'}>Averroes Edition Project's impressum</a> for more information.
 
 

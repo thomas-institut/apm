@@ -67,8 +67,18 @@ export interface AppContextProps {
   localCache: WebStorageKeyCache;
   apiClient: ApmApiClient;
   versionTag: string;
+  urls: AppUrls;
 }
 
+export interface AppUrls {
+  apmWiki: string;
+  bilderberg: string;
+  uniKoeln: string;
+  localImageRepository: string;
+  fontCss: string;
+  thomasInstitut: string;
+  averroesProjectWebsite: string;
+}
 
 const DefaultAppContext: AppContextProps = {
   devMode: false,
@@ -82,6 +92,7 @@ const DefaultAppContext: AppContextProps = {
   localCache: new WebStorageKeyCache('local', ''),
   apiClient: new ApmApiClient('', []),
   versionTag: '',
+  urls: { apmWiki: '', bilderberg: '', uniKoeln: '', localImageRepository: '', fontCss: '', thomasInstitut: '', averroesProjectWebsite: ''},
 };
 export const AppContext: Context<AppContextProps> = createContext(DefaultAppContext);
 
@@ -210,7 +221,8 @@ function RealApp() {
         reactAppBaseUrl: reactAppBaseUrl,
         localCache: localCache,
         apiClient: apmDataProxy,
-        versionTag: `${data.appVersion} (${data.versionDate}${data.versionExtra !== '' ? ', ' + data.versionExtra : ''})`
+        versionTag: `${data.appVersion} (${data.versionDate}${data.versionExtra !== '' ? ', ' + data.versionExtra : ''})`,
+        urls: data.urls,
       };
       RouteUrls.setBaseUrl(reactAppBaseUrl);
       setStatus(StatusInitializationReady);

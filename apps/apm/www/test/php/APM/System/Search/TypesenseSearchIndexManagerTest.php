@@ -304,16 +304,26 @@ class TypesenseSearchIndexManagerTest extends TestCase
 
     public function testUpdateIndexDoesNotDeleteTagsFromOtherScopes(): void
     {
+        $userTagName = '1669758108459:orphaned-user-tag';
         $documents = $this->createMock(Documents::class);
         $documents->expects($this->once())
             ->method('search')
-            ->willReturn(['hits' => [[
-                'document' => [
+            ->willReturn(['hits' => [
+                ['document' => [
                     'id' => md5('project:private-tag'),
                     'tag' => 'project:private-tag',
-                ],
-            ]]]);
-        $documents->expects($this->never())->method('offsetGet');
+                ]],
+                ['document' => [
+                    'id' => md5($userTagName),
+                    'tag' => $userTagName,
+                ]],
+            ]]);
+        $userTagDocument = $this->createMock(Document::class);
+        $userTagDocument->expects($this->once())->method('delete');
+        $documents->expects($this->once())
+            ->method('offsetGet')
+            ->with(md5($userTagName))
+            ->willReturn($userTagDocument);
 
         $collationTableManager = $this->createStub(CollationTableManager::class);
         $collationTableManager->method('getTablesInfo')->willReturn([]);
@@ -321,7 +331,75 @@ class TypesenseSearchIndexManagerTest extends TestCase
 
         $result = $manager->updateIndex(IndexType::Tags, -1);
 
-        $this->assertSame(0, $result->deletionsPerformed);
+        $this->assertSame(1, $result->deletionsPerformed);
+    }
+
+    public function testUpdateIndexKeepsSystemAndUserTagsWithTheSameNameSeparate(): void
+    {
+        $tableId = 42;
+        $userTag = '1669758108459:shared-tag';
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => '1-5',
+            'title' => 'Edition title',
+            'customApparatuses' => [[
+                'type' => 'criticus',
+                'entries' => [[
+                    'from' => 10,
+                    'to' => 12,
+                    'lemma' => 'test lemma',
+                    'tags' => ['shared-tag', $userTag],
+                ]],
+            ]],
+        ];
+        $tableInfo = new TableInfo();
+        $tableInfo->id = $tableId;
+        $collationTableManager = $this->createMock(CollationTableManager::class);
+        $collationTableManager->expects($this->once())
+            ->method('getTablesInfo')
+            ->willReturn([$tableInfo]);
+        $collationTableManager->expects($this->exactly(2))
+            ->method('getCollationTableById')
+            ->with($tableId)
+            ->willReturn($ctData);
+
+        $notFoundDocument = $this->createStub(Document::class);
+        $notFoundDocument->method('retrieve')->willThrowException(new \RuntimeException('Not found'));
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => []]);
+        $requestedIds = [];
+        $documents->expects($this->exactly(5))
+            ->method('offsetGet')
+            ->willReturnCallback(function (string $id) use (&$requestedIds, $notFoundDocument): Document {
+                $requestedIds[] = $id;
+                return $notFoundDocument;
+            });
+        $createdDocuments = [];
+        $documents->expects($this->exactly(2))
+            ->method('create')
+            ->willReturnCallback(function (array $documentData) use (&$createdDocuments): array {
+                $createdDocuments[] = $documentData;
+                return [];
+            });
+
+        $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
+
+        $result = $manager->updateIndex(IndexType::Tags, -1);
+
+        $this->assertSame(2, $result->updatesNeeded);
+        $this->assertSame(2, $result->updatesPerformed);
+        $this->assertSame([
+            md5('system:shared-tag'),
+            md5('system:shared-tag'),
+            md5('shared-tag'),
+            md5($userTag),
+            md5($userTag),
+        ], $requestedIds);
+        $this->assertSame(['system:shared-tag', $userTag], array_column($createdDocuments, 'tag'));
+        $this->assertSame([md5('system:shared-tag'), md5($userTag)], array_column($createdDocuments, 'id'));
     }
 
     public function testUpdateIndexDoesNotLoadEditionDataWhenEntryIsMissingAndLimitIsZero(): void
@@ -959,6 +1037,136 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $manager->deleteTagsFromIndex(42);
     }
 
+    public function testUpdateTagsInIndexRemovesUserTagThatIsNoLongerUsedByTable(): void
+    {
+        $tableId = 42;
+        $tagName = '1669758108459:private-tag';
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => '1-5',
+            'title' => 'Edition title',
+            'customApparatuses' => [],
+        ];
+        $collationTableManager = $this->createStub(CollationTableManager::class);
+        $collationTableManager->method('getCollationTableById')->willReturn($ctData);
+
+        $documentData = [
+            'id' => md5($tagName),
+            'tag' => $tagName,
+            'entity_ids' => [],
+            'lemmata' => [['lemma' => 'old lemma', 'table_id' => $tableId]],
+        ];
+        $document = $this->createMock(Document::class);
+        $document->expects($this->once())->method('delete');
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => [['document' => $documentData]]]);
+        $documents->expects($this->once())
+            ->method('offsetGet')
+            ->with(md5($tagName))
+            ->willReturn($document);
+        $documents->expects($this->never())->method('create');
+
+        $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
+
+        $this->assertTrue($manager->updateTagsInIndex($tableId));
+    }
+
+    public function testUpdateTagInIndexPreservesUserQualifiedName(): void
+    {
+        $tagName = '1669758108459:private-tag';
+        $lemmata = [['lemma' => 'updated lemma', 'table_id' => 42]];
+        $document = $this->createMock(Document::class);
+        $document->expects($this->once())
+            ->method('retrieve')
+            ->willReturn([
+                'id' => md5($tagName),
+                'tag' => $tagName,
+                'entity_ids' => [123],
+                'lemmata' => [],
+            ]);
+        $document->expects($this->once())
+            ->method('update')
+            ->with(['lemmata' => $lemmata]);
+        $document->expects($this->never())->method('delete');
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->exactly(2))
+            ->method('offsetGet')
+            ->with(md5($tagName))
+            ->willReturn($document);
+        $documents->expects($this->never())->method('create');
+
+        $manager = $this->createManager($this->createTypesenseClient($documents));
+
+        $this->assertTrue($manager->updateTagInIndex($tagName, 'en', [], $lemmata));
+    }
+
+    public function testUpdateTagsInIndexReplacesUserTagLemmataWithoutDeletingDocument(): void
+    {
+        $tableId = 42;
+        $tagName = '1669758108459:private-tag';
+        $ctData = [
+            'type' => 'edition',
+            'lang' => 'la',
+            'chunkId' => '1-5',
+            'title' => 'Edition title',
+            'customApparatuses' => [[
+                'type' => 'criticus',
+                'entries' => [[
+                    'from' => 10,
+                    'to' => 12,
+                    'lemma' => 'current lemma',
+                    'tags' => [$tagName],
+                ]],
+            ]],
+        ];
+        $collationTableManager = $this->createStub(CollationTableManager::class);
+        $collationTableManager->method('getCollationTableById')->willReturn($ctData);
+
+        $documentData = [
+            'id' => md5($tagName),
+            'tag' => $tagName,
+            'entity_ids' => [123],
+            'lemmata' => [['lemma' => 'old lemma', 'table_id' => $tableId]],
+        ];
+        $updates = [];
+        $document = $this->createMock(Document::class);
+        $document->expects($this->once())
+            ->method('retrieve')
+            ->willReturnCallback(function () use (&$documentData): array {
+                return $documentData;
+            });
+        $document->expects($this->exactly(2))
+            ->method('update')
+            ->willReturnCallback(function (array $update) use (&$documentData, &$updates): array {
+                $updates[] = $update;
+                $documentData = array_merge($documentData, $update);
+                return [];
+            });
+        $document->expects($this->never())->method('delete');
+
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->willReturn(['hits' => [['document' => $documentData]]]);
+        $documents->expects($this->exactly(3))
+            ->method('offsetGet')
+            ->with(md5($tagName))
+            ->willReturn($document);
+        $documents->expects($this->never())->method('create');
+
+        $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
+
+        $this->assertTrue($manager->updateTagsInIndex($tableId));
+        $this->assertSame([], $updates[0]['lemmata']);
+        $this->assertSame('current lemma', $updates[1]['lemmata'][0]['lemma']);
+        $this->assertSame([123], $documentData['entity_ids']);
+    }
+
     public function testUpdateTagInIndexMigratesAnUnqualifiedDocumentAndPreservesEntityIds(): void
     {
         $lemmata = [['lemma' => 'updated lemma', 'table_id' => 42]];
@@ -1305,6 +1513,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
     public function testUpdateExtractedTagInIndexUpdatesTagDocument(): void
     {
         $tableId = 42;
+        $tagName = '1669758108459:tag1';
         $ctData = [
             'type' => 'edition',
             'lang' => 'la',
@@ -1318,7 +1527,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
                             'from' => 10,
                             'to' => 12,
                             'lemma' => 'test lemma',
-                            'tags' => ['tag1'],
+                            'tags' => [$tagName],
                         ],
                     ],
                 ],
@@ -1341,8 +1550,8 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $document->expects($this->once())
             ->method('retrieve')
             ->willReturn([
-                'id' => md5('system:tag1'),
-                'tag' => 'system:tag1',
+                'id' => md5($tagName),
+                'tag' => $tagName,
                 'entity_ids' => [],
                 'lemmata' => [],
             ]);
@@ -1362,22 +1571,15 @@ class TypesenseSearchIndexManagerTest extends TestCase
                 ],
             ]);
 
-        $legacyDocument = $this->createMock(Document::class);
-        $legacyDocument->expects($this->once())
-            ->method('retrieve')
-            ->willThrowException(new \RuntimeException('Not found'));
-
         $documents = $this->createMock(Documents::class);
-        $documents->expects($this->exactly(3))
+        $documents->expects($this->exactly(2))
             ->method('offsetGet')
-            ->willReturnMap([
-                [md5('system:tag1'), $document],
-                [md5('tag1'), $legacyDocument],
-            ]);
+            ->with(md5($tagName))
+            ->willReturn($document);
 
         $manager = $this->createManager($this->createTypesenseClient($documents), $collationTableManager);
 
-        $this->assertTrue($manager->updateExtractedTagInIndex('tag1'));
+        $this->assertTrue($manager->updateExtractedTagInIndex($tagName));
     }
 
     private function createManager(

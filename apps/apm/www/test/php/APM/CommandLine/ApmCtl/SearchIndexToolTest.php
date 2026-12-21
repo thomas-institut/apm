@@ -156,4 +156,5 @@ class SearchIndexToolTest extends TestCase
         $this->assertSame(0, $result);
         $this->assertStringContainsString("Tag 'system:Probetag' not found in index", $output);
     }
+
 }

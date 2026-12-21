@@ -455,6 +455,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                 [
                     'name' => 'tag',
                     'type' => 'string',
+                    'facet' => true,
                     'sort' => true,
                 ],
                 [
@@ -1678,7 +1679,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
     /**
      * @inheritDoc
      */
-    public function getIndexedTags(): array
+    public function getIndexedTags(string $tagPrefix): array
     {
         $indexName = $this->getIndexName(IndexType::Tags, self::TagsIndexLanguage);
         $tags = [];
@@ -1689,8 +1690,10 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
                 $result = $this->getTypesenseClient()->collections[$indexName]->documents->search([
                     'q' => '*',
                     'query_by' => 'tag',
+                    'filter_by' => 'tag:=' . $tagPrefix . '*',
+                    'max_filter_by_candidates' => 10000,
                     'page' => $page,
-                    'limit' => 250,
+                    'per_page' => 250,
                     'include_fields' => 'tag,entity_ids,lemmata',
                 ]);
             } catch (\Throwable $e) {
@@ -1707,7 +1710,7 @@ class TypesenseSearchIndexManager implements SearchIndexManager, LoggerAwareInte
 
                 $document = $hit['document'];
                 $tagName = (string)($document['tag'] ?? '');
-                if (!str_starts_with($tagName, self::SystemTagPrefix)) {
+                if (!str_starts_with($tagName, $tagPrefix)) {
                     continue;
                 }
 

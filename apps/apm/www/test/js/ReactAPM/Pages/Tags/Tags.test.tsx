@@ -8,6 +8,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import TagsPage from '@/ReactAPM/Pages/Tags/Tags';
 import {TagEditor} from '@/widgets/TagEditor';
 import {urlGen} from '@/pages/common/SiteUrlGen';
+import {tr} from '@/pages/common/SiteLang';
 import {AppContext, AppContextProps} from '@/ReactAPM/App';
 import {WebStorageKeyCache} from '@/toolbox/KeyCache/WebStorageKeyCache';
 
@@ -72,6 +73,19 @@ const flushUpdates = async (): Promise<void> => {
   });
 };
 
+const expectCenteredScopeToggle = (toggle: HTMLSpanElement): void => {
+  expect(toggle.style.width).toBe('120px');
+  expect(toggle.style.height).toBe('30px');
+  expect(toggle.style.boxSizing).toBe('border-box');
+  expect(toggle.style.display).toBe('inline-flex');
+  expect(toggle.style.alignItems).toBe('center');
+  expect(toggle.style.justifyContent).toBe('center');
+  expect(toggle.style.textAlign).toBe('center');
+  expect(toggle.style.color).toBe('inherit');
+  expect(toggle.style.fontSize).toBe('0.9em');
+  expect(toggle.style.border).toBe('1px solid gray');
+};
+
 beforeEach(() => {
   apiGet.mockReset().mockResolvedValue({status: 'OK', tags: []});
   localCache.retrieve.mockReset().mockReturnValue(null);
@@ -89,6 +103,14 @@ afterEach(async () => {
 });
 
 describe('TagsPage', () => {
+  it('sets the browser tab title to Tags', async () => {
+    document.title = tr('Search');
+
+    await mount();
+
+    expect(document.title).toBe(tr('Tags'));
+  });
+
   it('shows loading while the tag request is pending', async () => {
     let resolveResponse!: (response: unknown) => void;
     const apiPromise = new Promise<unknown>(resolve => {
@@ -113,6 +135,150 @@ describe('TagsPage', () => {
     expect(apiGet).toHaveBeenCalledWith('/api/search/tags', true);
     expect(container.textContent).not.toContain('system:');
     expect(localCache.store).toHaveBeenCalledWith('Tags:system', tags, 300);
+  });
+
+  it('switches to authenticated user tags and resets selection and filter', async () => {
+    const systemTags: IndexedTag[] = [
+      {tag: 'system:Alpha', entity_ids: [123], lemmata: []},
+      {tag: 'system:Global', entity_ids: [], lemmata: []},
+    ];
+    const userTags: IndexedTag[] = [
+      {tag: '456:Private', entity_ids: [456], lemmata: []},
+      {tag: '789:Other-user', entity_ids: [789], lemmata: []},
+      {tag: 'system:Global', entity_ids: [999], lemmata: []},
+    ];
+    apiGet.mockImplementation(async url => ({status: 'OK', tags: url.endsWith('?scope=user') ? userTags : systemTags}));
+
+    const {container} = await mount(createAppContext(456));
+    await flushUpdates();
+
+    const heading = container.querySelector('h1') as HTMLHeadingElement;
+    const pageContent = heading.parentElement as HTMLDivElement;
+    const tagControls = container.querySelector('[role="group"][aria-label="Tag controls"]') as HTMLDivElement;
+    const systemScopeToggle = container.querySelector('.nice-toggle') as HTMLSpanElement;
+    const initialFilterInput = container.querySelector('input[aria-label="Filter tags"]') as HTMLInputElement;
+    expect(pageContent.style.display).toBe('flex');
+    expect(pageContent.style.flexDirection).toBe('column');
+    expect(pageContent.style.width).toBe('100%');
+    expect(pageContent.style.gap).toBe('15px');
+    expect(heading.textContent).toBe('Tags');
+    expect(heading.style.marginBottom).toBe('10px');
+    expect(heading.nextElementSibling).toBe(tagControls);
+    expect(tagControls.classList.contains('d-flex')).toBe(true);
+    expect(tagControls.classList.contains('flex-wrap')).toBe(true);
+    expect(tagControls.classList.contains('align-items-end')).toBe(true);
+    expect(tagControls.classList.contains('gap-3')).toBe(true);
+    expect(tagControls.classList.contains('justify-content-between')).toBe(false);
+    expect(tagControls.style.borderTop).toBe('1px solid black');
+    expect(tagControls.style.backgroundColor).toBe('#f4f4f4');
+    expect(tagControls.contains(systemScopeToggle)).toBe(true);
+    expect(tagControls.contains(initialFilterInput)).toBe(true);
+    const scopeGroup = container.querySelector('[aria-label="Tag scope"]') as HTMLDivElement;
+    const scopeLabel = scopeGroup.querySelector('label') as HTMLLabelElement;
+    expect(scopeLabel.textContent).toBe('Scope');
+    expect(scopeLabel.classList.contains('fw-bold')).toBe(true);
+    expect(scopeLabel.classList.contains('mb-2')).toBe(true);
+    expect(scopeLabel.nextElementSibling).toBe(systemScopeToggle);
+    const filterGroup = initialFilterInput.parentElement as HTMLDivElement;
+    const filterLabel = filterGroup.querySelector('label') as HTMLLabelElement;
+    expect(filterLabel.textContent).toBe('Filter');
+    expect(filterLabel.classList.contains('fw-bold')).toBe(true);
+    expect(filterLabel.classList.contains('mb-2')).toBe(true);
+    expect(filterGroup.style.width).toBe('180px');
+    expect(filterGroup.style.maxWidth).toBe('100%');
+    expect(filterLabel.nextElementSibling).toBe(initialFilterInput);
+    expect(initialFilterInput.style.height).toBe(systemScopeToggle.style.height);
+    expect(initialFilterInput.style.border).toBe(systemScopeToggle.style.border);
+    expect(initialFilterInput.hasAttribute('placeholder')).toBe(false);
+    expect(tagControls.contains(scopeGroup)).toBe(true);
+    expect(tagControls.contains(filterGroup)).toBe(true);
+    expect(systemScopeToggle.textContent).toContain('System');
+    expect(systemScopeToggle.querySelector('.fa-toggle-on')).not.toBeNull();
+    expect(systemScopeToggle.classList.contains('on')).toBe(true);
+    expectCenteredScopeToggle(systemScopeToggle);
+
+    await act(async () => {
+      (Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Alpha') as HTMLButtonElement).click();
+    });
+    const filterInput = container.querySelector('input[aria-label="Filter tags"]') as HTMLInputElement;
+    await act(async () => {
+      const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      valueSetter?.call(filterInput, 'alpha');
+      filterInput.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+
+    await act(async () => {
+      (container.querySelector('.nice-toggle') as HTMLSpanElement).click();
+    });
+    await flushUpdates();
+
+    expect(apiGet).toHaveBeenNthCalledWith(2, '/api/search/tags?scope=user', true);
+    expect(localCache.retrieve).toHaveBeenCalledWith('Tags:user:456');
+    expect(localCache.store).toHaveBeenCalledWith('Tags:user:456', userTags, 300);
+    const userScopeToggle = container.querySelector('.nice-toggle') as HTMLSpanElement;
+    expect(userScopeToggle.textContent).toContain('User');
+    expect(userScopeToggle.querySelector('.fa-toggle-off')).not.toBeNull();
+    expect(userScopeToggle.classList.contains('off')).toBe(true);
+    expectCenteredScopeToggle(userScopeToggle);
+    const userFilterInput = container.querySelector('input[aria-label="Filter tags"]') as HTMLInputElement;
+    expect(userFilterInput.style.height).toBe(userScopeToggle.style.height);
+    expect(userFilterInput.style.border).toBe(userScopeToggle.style.border);
+    expect(userFilterInput.hasAttribute('placeholder')).toBe(false);
+    expect((container.querySelector('input[aria-label="Filter tags"]') as HTMLInputElement).value).toBe('');
+    expect(container.querySelector('section[aria-label="Alpha details"]')).toBeNull();
+    expect(Array.from(container.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Private']);
+    expect(container.textContent).not.toContain('Global');
+    expect(container.textContent).not.toContain('456:');
+
+    await act(async () => userScopeToggle.click());
+    await flushUpdates();
+
+    expect(apiGet).toHaveBeenNthCalledWith(3, '/api/search/tags', true);
+    expect(localCache.retrieve).toHaveBeenCalledWith('Tags:system');
+    const returnedScopeToggle = container.querySelector('.nice-toggle') as HTMLSpanElement;
+    expect(returnedScopeToggle.textContent).toContain('System');
+    expect(returnedScopeToggle.querySelector('.fa-toggle-on')).not.toBeNull();
+    expect(returnedScopeToggle.classList.contains('on')).toBe(true);
+    expectCenteredScopeToggle(returnedScopeToggle);
+    expect(container.textContent).toContain('Alpha');
+  });
+
+  it('ignores a pending response from the previous scope after switching', async () => {
+    let resolveSystemResponse!: (response: unknown) => void;
+    let resolveUserResponse!: (response: unknown) => void;
+    const systemPromise = new Promise<unknown>(resolve => {
+      resolveSystemResponse = resolve;
+    });
+    const userPromise = new Promise<unknown>(resolve => {
+      resolveUserResponse = resolve;
+    });
+    apiGet.mockImplementation(url => url.endsWith('?scope=user') ? userPromise : systemPromise);
+
+    const {container} = await mount(createAppContext(456));
+    await flushUpdates();
+
+    await act(async () => {
+      (container.querySelector('.nice-toggle') as HTMLSpanElement).click();
+    });
+    await flushUpdates();
+
+    await act(async () => {
+      resolveUserResponse({status: 'OK', tags: [{tag: '456:Current', entity_ids: [], lemmata: []}]});
+      await userPromise;
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain('Current');
+
+    await act(async () => {
+      resolveSystemResponse({status: 'OK', tags: [{tag: 'system:Stale', entity_ids: [], lemmata: []}]});
+      await systemPromise;
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).toContain('Current');
+    expect(container.textContent).not.toContain('Stale');
+    expect(localCache.store).toHaveBeenCalledTimes(1);
+    expect(localCache.store).toHaveBeenCalledWith('Tags:user:456', [{tag: '456:Current', entity_ids: [], lemmata: []}], 300);
   });
 
   it('ignores a pending API response after the page unmounts', async () => {
@@ -165,7 +331,7 @@ describe('TagsPage', () => {
     expect(container.textContent).not.toContain('123');
     expect(container.textContent).not.toContain('hidden lemma');
 
-    const filterInput = container.querySelector('input') as HTMLInputElement;
+    const filterInput = container.querySelector('input[aria-label="Filter tags"]') as HTMLInputElement;
     await act(async () => {
       const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
       valueSetter?.call(filterInput, 'alpha');
@@ -203,6 +369,8 @@ describe('TagsPage', () => {
     await flushUpdates();
 
     expect(container.textContent).toContain('No tags found.');
+    expect(container.querySelector('[role="group"][aria-label="Tag controls"] .nice-toggle')).not.toBeNull();
+    expect(container.querySelector('[role="group"][aria-label="Tag controls"] input[aria-label="Filter tags"]')).toBeNull();
     expect(apiGet).not.toHaveBeenCalled();
   });
 
@@ -436,7 +604,7 @@ describe('TagsPage', () => {
     await act(async () => initialButton.click());
     const button = container.querySelector('h2 button') as HTMLButtonElement;
 
-    const filterInput = container.querySelector('input') as HTMLInputElement;
+    const filterInput = container.querySelector('input[aria-label="Filter tags"]') as HTMLInputElement;
     await act(async () => filterInput.click());
     expect(button.getAttribute('aria-pressed')).toBe('true');
 
@@ -518,7 +686,7 @@ describe('TagsPage', () => {
     expect(gammaDetails.querySelectorAll('ul')).toHaveLength(0);
     expect(gammaDetails.textContent).toBe('Gamma');
 
-    const filterInput = container.querySelector('input') as HTMLInputElement;
+    const filterInput = container.querySelector('input[aria-label="Filter tags"]') as HTMLInputElement;
     await act(async () => {
       const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
       valueSetter?.call(filterInput, 'beta');
@@ -547,7 +715,7 @@ describe('TagsPage', () => {
     const betaButton = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Beta') as HTMLButtonElement;
     expect(betaButton.style.filter).toBe('');
 
-    const filterInput = container.querySelector('input') as HTMLInputElement;
+    const filterInput = container.querySelector('input[aria-label="Filter tags"]') as HTMLInputElement;
     await act(async () => {
       const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
       valueSetter?.call(filterInput, 'beta');
@@ -569,7 +737,7 @@ describe('TagsPage', () => {
     const {container} = await mount();
     await flushUpdates();
 
-    const filterInput = container.querySelector('input') as HTMLInputElement;
+    const filterInput = container.querySelector('input[aria-label="Filter tags"]') as HTMLInputElement;
     await act(async () => {
       const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
       valueSetter?.call(filterInput, 'alpha');

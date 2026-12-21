@@ -62,11 +62,12 @@ class ApiSearchTest extends TestCase
         $searchManager = $this->createMock(SearchIndexManager::class);
         $searchManager->expects($this->once())
             ->method('getIndexedTags')
+            ->with('system:')
             ->willReturn($tags);
 
         $controller = new ApiSearch($this->createContainer($searchManager));
 
-        $response = $controller->getTags($this->createStub(Request::class), new Response());
+        $response = $controller->getTags($this->createTagsRequest(), new Response());
         $responseData = json_decode((string)$response->getBody(), true);
 
         $this->assertSame('OK', $responseData['status']);
@@ -79,17 +80,59 @@ class ApiSearchTest extends TestCase
         $searchManager = $this->createMock(SearchIndexManager::class);
         $searchManager->expects($this->once())
             ->method('getIndexedTags')
+            ->with('system:')
             ->willThrowException(new SearchManagerException('Index unavailable'));
 
         $controller = new ApiSearch($this->createContainer($searchManager));
 
-        $response = $controller->getTags($this->createStub(Request::class), new Response());
+        $response = $controller->getTags($this->createTagsRequest(), new Response());
         $responseData = json_decode((string)$response->getBody(), true);
 
         $this->assertSame(500, $response->getStatusCode());
         $this->assertSame('Typesense query problem', $responseData['status']);
         $this->assertSame([], $responseData['tags']);
         $this->assertSame('Index unavailable', $responseData['errorData']);
+    }
+
+    public function testGetTagsUsesAuthenticatedUserIdForUserScope(): void
+    {
+        $searchManager = $this->createMock(SearchIndexManager::class);
+        $searchManager->expects($this->once())
+            ->method('getIndexedTags')
+            ->with('456:')
+            ->willReturn([]);
+
+        $controller = new ApiSearch($this->createContainer($searchManager, 456));
+
+        $response = $controller->getTags($this->createTagsRequest([
+            'scope' => 'user',
+            'user_id' => 789,
+        ]), new Response());
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('OK', json_decode((string)$response->getBody(), true)['status']);
+    }
+
+    public function testGetTagsRejectsUnsupportedScopes(): void
+    {
+        $searchManager = $this->createMock(SearchIndexManager::class);
+        $searchManager->expects($this->never())->method('getIndexedTags');
+
+        $controller = new ApiSearch($this->createContainer($searchManager));
+
+        $response = $controller->getTags($this->createTagsRequest(['scope' => '123']), new Response());
+        $responseData = json_decode((string)$response->getBody(), true);
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame('Invalid tag scope', $responseData['status']);
+        $this->assertSame([], $responseData['tags']);
+    }
+
+    private function createTagsRequest(array $queryParams = []): Request
+    {
+        $request = $this->createStub(Request::class);
+        $request->method('getQueryParams')->willReturn($queryParams);
+        return $request;
     }
 
     private function createSearchRequest(string $creatorId): Request
@@ -108,7 +151,7 @@ class ApiSearchTest extends TestCase
         return $request;
     }
 
-    private function createContainer(SearchIndexManager $searchManager): ContainerInterface
+    private function createContainer(SearchIndexManager $searchManager, int $userId = 1): ContainerInterface
     {
         $config = new ApmSystemConfig(new VersionConfig('', '', ''));
         $systemManager = $this->createStub(SystemManager::class);
@@ -118,7 +161,7 @@ class ApiSearchTest extends TestCase
         $container->method('get')->willReturnMap([
             [ApmSystemConfig::class, $config],
             [SystemManager::class, $systemManager],
-            [ApmContainerKey::API_USER_ID, 1],
+            [ApmContainerKey::API_USER_ID, $userId],
             [LoggerInterface::class, $logger],
             [SearchIndexManager::class, $searchManager],
             [LemmatizerInterface::class, $this->createStub(LemmatizerInterface::class)],

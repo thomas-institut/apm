@@ -418,6 +418,16 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $this->assertSame('transcriptions_la', $getIndexName->invoke($manager, IndexType::Transcriptions, 'la'));
     }
 
+    public function testTagsIndexTagFieldIsFilterable(): void
+    {
+        $manager = $this->createManager();
+        $getTagsIndexSchema = new \ReflectionMethod(TypesenseSearchIndexManager::class, 'getTagsIndexSchema');
+        $schema = $getTagsIndexSchema->invoke($manager, 'en');
+        $fields = array_column($schema['fields'], null, 'name');
+
+        $this->assertTrue($fields['tag']['facet']);
+    }
+
     public function testGetIndexedTagsReturnsAllTagDocumentsAcrossPages(): void
     {
         $firstPageHits = [];
@@ -447,7 +457,9 @@ class TypesenseSearchIndexManagerTest extends TestCase
                 $page++;
                 return ($query['q'] ?? null) === '*' &&
                     ($query['query_by'] ?? null) === 'tag' &&
-                    ($query['limit'] ?? null) === 250 &&
+                    ($query['filter_by'] ?? null) === 'tag:=system:*' &&
+                    ($query['max_filter_by_candidates'] ?? null) === 10000 &&
+                    ($query['per_page'] ?? null) === 250 &&
                     ($query['include_fields'] ?? null) === 'tag,entity_ids,lemmata' &&
                     ($query['page'] ?? null) === $page;
             }))
@@ -458,7 +470,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
 
         $manager = $this->createManager($this->createTypesenseClient($documents));
 
-        $tags = $manager->getIndexedTags();
+        $tags = $manager->getIndexedTags('system:');
 
         $this->assertCount(250, $tags);
         $this->assertSame([
@@ -492,7 +504,7 @@ class TypesenseSearchIndexManagerTest extends TestCase
 
         $manager = $this->createManager($this->createTypesenseClient($documents));
 
-        $this->assertSame([], $manager->getIndexedTags());
+        $this->assertSame([], $manager->getIndexedTags('system:'));
     }
 
     public function testGetIndexedTagsThrowsWhenTheIndexCannotBeRead(): void
@@ -505,7 +517,26 @@ class TypesenseSearchIndexManagerTest extends TestCase
         $manager = $this->createManager($this->createTypesenseClient($documents));
 
         $this->expectException(SearchManagerException::class);
-        $manager->getIndexedTags();
+        $manager->getIndexedTags('system:');
+    }
+
+    public function testGetIndexedTagsFiltersUserPrefixAndRejectsOtherScopesFromHits(): void
+    {
+        $documents = $this->createMock(Documents::class);
+        $documents->expects($this->once())
+            ->method('search')
+            ->with($this->callback(fn(array $query): bool => ($query['filter_by'] ?? null) === 'tag:=456:*'))
+            ->willReturn(['hits' => [
+                ['document' => ['tag' => '456:private', 'entity_ids' => [1], 'lemmata' => []]],
+                ['document' => ['tag' => '4567:other-user', 'entity_ids' => [2], 'lemmata' => []]],
+                ['document' => ['tag' => 'system:global', 'entity_ids' => [3], 'lemmata' => []]],
+            ]]);
+
+        $manager = $this->createManager($this->createTypesenseClient($documents));
+
+        $this->assertSame([
+            ['tag' => '456:private', 'entity_ids' => [1], 'lemmata' => []],
+        ], $manager->getIndexedTags('456:'));
     }
 
     public function testExtractTagsForTable(): void

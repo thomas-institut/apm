@@ -390,8 +390,21 @@ class ApiSearch extends ApiController
     {
         $this->setApiCallName(self::CLASS_NAME . ':' . __FUNCTION__);
 
+        $queryParams = $request->getQueryParams();
+        $scope = $queryParams['scope'] ?? 'system';
+        if (!is_string($scope) || !in_array($scope, ['system', 'user'], true)) {
+            return $this->responseWithJson($response, [
+                'tags' => [],
+                'serverTime' => TimeString::now(),
+                'status' => 'Invalid tag scope',
+                'errorData' => 'Scope must be either system or user.',
+            ], HttpStatus::BAD_REQUEST);
+        }
+
+        $tagPrefix = $scope === 'system' ? 'system:' : $this->apiUserId . ':';
+
         try {
-            $tags = $this->searchManager->getIndexedTags();
+            $tags = $this->searchManager->getIndexedTags($tagPrefix);
         } catch (SearchManagerException $e) {
             return $this->responseWithJson($response, [
                 'tags' => [],

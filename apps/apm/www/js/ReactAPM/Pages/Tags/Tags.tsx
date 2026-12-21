@@ -1,8 +1,10 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import NormalPageContainer from "@/ReactAPM/NormalPageContainer";
 import { Form } from 'react-bootstrap';
+import NiceToggle from '@/ReactAPM/Components/NiceToggle/NiceToggle';
 import { TagEditor } from '@/widgets/TagEditor';
 import { urlGen } from '@/pages/common/SiteUrlGen';
+import {tr} from '@/pages/common/SiteLang';
 import { AppContext } from '@/ReactAPM/App';
 
 type IndexedTag = {
@@ -20,12 +22,18 @@ type IndexedTag = {
 };
 
 const TagsCacheTtl = 300;
-const TagsCacheKey = 'Tags:system';
+type TagScope = 'system' | 'user';
 const SystemTagPrefix = 'system:';
 
-const getVisibleSystemTags = (indexedTags: IndexedTag[]): IndexedTag[] => indexedTags
-  .filter(({tag}) => tag.startsWith(SystemTagPrefix))
-  .map(({tag, ...data}) => ({...data, tag: tag.slice(SystemTagPrefix.length)}));
+const getTagPrefix = (scope: TagScope, userId: number): string => scope === 'system' ? SystemTagPrefix : `${userId}:`;
+
+const getTagsCacheKey = (scope: TagScope, userId: number): string => scope === 'system'
+  ? 'Tags:system'
+  : `Tags:user:${userId}`;
+
+const getVisibleTags = (indexedTags: IndexedTag[], tagPrefix: string): IndexedTag[] => indexedTags
+  .filter(({tag}) => tag.startsWith(tagPrefix))
+  .map(({tag, ...data}) => ({...data, tag: tag.slice(tagPrefix.length)}));
 
 const createTagEditorAdapter = (): TagEditor => {
   const tagEditor = Object.create(TagEditor.prototype) as TagEditor;
@@ -55,34 +63,45 @@ const getTagStyle = (tag: string, isActive: boolean, tagEditor: TagEditor): Reac
 };
 
 export default function TagsPage() {
-  const {apiClient, localCache} = useContext(AppContext);
+  const {apiClient, localCache, userId} = useContext(AppContext);
+  const [scope, setScope] = useState<TagScope>('system');
   const [filter, setFilter] = useState('');
   const [selectedTagName, setSelectedTagName] = useState<string | null>(null);
   const [tagEditor] = useState(createTagEditorAdapter);
   const [tags, setTags] = useState<IndexedTag[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
+  const tagPrefix = getTagPrefix(scope, userId);
+  const cacheKey = getTagsCacheKey(scope, userId);
+
+  useEffect(() => {
+    document.title = tr('Tags');
+  }, []);
 
   useEffect(() => {
     let isActive = true;
+
+    setTags([]);
+    setIsLoading(true);
+    setHasLoadError(false);
 
     const loadTags = async () => {
       try {
         let cachedTags: IndexedTag[] | null = null;
         try {
-          cachedTags = localCache.retrieve(TagsCacheKey) as IndexedTag[] | null;
+          cachedTags = localCache.retrieve(cacheKey) as IndexedTag[] | null;
         } catch {
           // A cache read failure should fall back to the API.
         }
 
         if (cachedTags !== null) {
           if (isActive) {
-            setTags(getVisibleSystemTags(cachedTags));
+            setTags(getVisibleTags(cachedTags, tagPrefix));
           }
           return;
         }
 
-        const data = await apiClient.get(urlGen.apiSearchTags(), true) as {
+        const data = await apiClient.get(urlGen.apiSearchTags(scope), true) as {
           status: string;
           tags?: IndexedTag[];
           errorData?: string;
@@ -96,11 +115,11 @@ export default function TagsPage() {
         }
 
         try {
-          localCache.store(TagsCacheKey, data.tags, TagsCacheTtl);
+          localCache.store(cacheKey, data.tags, TagsCacheTtl);
         } catch {
           // A cache write failure should not prevent displaying successfully loaded tags.
         }
-        setTags(getVisibleSystemTags(data.tags));
+        setTags(getVisibleTags(data.tags, tagPrefix));
       } catch (error) {
         if (!isActive) {
           return;
@@ -119,7 +138,7 @@ export default function TagsPage() {
     return () => {
       isActive = false;
     };
-  }, [apiClient, localCache]);
+  }, [apiClient, localCache, scope, tagPrefix, cacheKey]);
 
   // alphabetic order
   const sortedTags = useMemo(() => {
@@ -175,11 +194,66 @@ export default function TagsPage() {
     setSelectedTagName(isActive ? null : tag);
   };
 
+  const handleScopeChange = (nextScope: TagScope): void => {
+    if (scope === nextScope) {
+      return;
+    }
+    if (selectedTagName) {
+      tagEditor.setTagActivationStatus(selectedTagName, false);
+    }
+    setFilter('');
+    setSelectedTagName(null);
+    setScope(nextScope);
+  };
+
   return (
     <NormalPageContainer>
-      <div style={{ padding: '1em' }}>
-        <h1>Tags</h1>
-        
+      <div style={{display: 'flex', flexDirection: 'column', width: '100%', gap: '15px'}}>
+        <h1 style={{marginBottom: '10px'}}>Tags</h1>
+
+        <div
+          className="d-flex flex-wrap align-items-end gap-3 mb-3"
+          role="group"
+          aria-label="Tag controls"
+          style={{borderTop: '1px solid black', backgroundColor: '#f4f4f4', padding: '8px'}}
+        >
+          <Form.Group className="mb-0" aria-label="Tag scope">
+            <Form.Label className="d-block mb-2 fw-bold" style={{fontSize: '0.9em'}}>Scope</Form.Label>
+            <NiceToggle
+              isOn={scope === 'system'}
+              on={<>System <i className="fas fa-toggle-on" aria-hidden="true" /></>}
+              off={<>User <i className="fas fa-toggle-off" aria-hidden="true" /></>}
+              onTitle="Click to show my tags"
+              offTitle="Click to show system tags"
+              onClick={isOn => handleScopeChange(isOn ? 'system' : 'user')}
+              style={{
+                width: '120px',
+                height: '30px',
+                boxSizing: 'border-box',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+                color: 'inherit',
+                fontSize: '0.9em',
+                border: '1px solid gray',
+              }}
+            />
+          </Form.Group>
+          {!isLoading && !hasLoadError && tags.length > 0 && (
+            <Form.Group className="mb-0" controlId="tagsFilter" style={{width: '180px', maxWidth: '100%'}}>
+              <Form.Label className="d-block mb-2 fw-bold" style={{fontSize: '0.9em'}}>Filter</Form.Label>
+              <Form.Control
+                type="text"
+                aria-label="Filter tags"
+                value={filter}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                style={{width: '100%', height: '30px', border: '1px solid gray'}}
+              />
+            </Form.Group>
+          )}
+        </div>
+
         {isLoading ? (
           <div>Loading tags...</div>
         ) : hasLoadError ? (
@@ -190,17 +264,6 @@ export default function TagsPage() {
           </div>
         ) : (
           <>
-            <Form.Group className="mb-4" controlId="tagsFilter">
-              <Form.Control
-                type="text"
-                placeholder="Filter"
-                aria-label="Filter tags"
-                value={filter}
-                onChange={(e) => handleFilterChange(e.target.value)}
-                style={{ maxWidth: '200px' }}
-              />
-            </Form.Group>
-
             <div style={{ lineHeight: '2' }}>
               {filteredTags.filter(({tag}) => tag !== selectedTagName).map(({tag}) => (
                 <button

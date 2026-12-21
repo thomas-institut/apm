@@ -518,8 +518,9 @@ export class ApmUrlGenerator {
     return `${this.apiBase}/search/editions`;
   }
 
-  apiSearchTags() {
-    return `${this.apiBase}/search/tags`;
+  apiSearchTags(scope: 'system' | 'user' = 'system') {
+    const url = `${this.apiBase}/search/tags`;
+    return scope === 'user' ? `${url}?scope=user` : url;
   }
 
   apiPeopleSaveData() {

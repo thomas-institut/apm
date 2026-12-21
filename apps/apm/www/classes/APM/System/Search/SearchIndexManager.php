@@ -72,10 +72,11 @@ interface SearchIndexManager
     /**
      * Returns all indexed tags with their entity IDs and lemmata.
      *
+     * @param string $tagPrefix
      * @return array<int, array{tag: string, entity_ids: int[], lemmata: array<int, array{lemma: string, table_id: int, chunk_id: int, from: int, to: int, title?: string, apparatus_type?: string}>}>
      * @throws SearchManagerException
      */
-    public function getIndexedTags(): array;
+    public function getIndexedTags(string $tagPrefix): array;
 
 
     /**

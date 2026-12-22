@@ -2,6 +2,7 @@
 
 namespace APM\System\Factories;
 
+use APM\Core\Logger\IpAddressLoggerProcessor;
 use APM\Core\Logger\RequestIdLoggerProcessor;
 use APM\System\Config\ApmSystemConfig;
 use APM\ToolBox\IpAddressDetector;
@@ -22,7 +23,6 @@ class LoggerFactory
         'host' => 'HTTP_HOST',
         'method' => 'REQUEST_METHOD',
         'url' => 'REQUEST_URI',
-        'ip' => 'REMOTE_ADDR',
         'referrer' => 'HTTP_REFERER',
     ];
 
@@ -61,14 +61,9 @@ class LoggerFactory
         $fields = self::$serverLoggerFields;
 
         $ipAddressDetector = new IpAddressDetector();
-
-        if (isset($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-            $fields['ip'] = $ipAddressDetector->getIpAddress();
-        }
-
         $logger->pushProcessor(new WebProcessor(null, $fields));
+        $logger->pushProcessor(new IpAddressLoggerProcessor($ipAddressDetector->getIpAddress()));
         $logger->pushProcessor(new RequestIdLoggerProcessor());
-
         return $logger;
     }
 

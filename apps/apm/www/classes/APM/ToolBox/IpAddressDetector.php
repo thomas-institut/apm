@@ -4,29 +4,30 @@ namespace APM\ToolBox;
 
 use Psr\Http\Message\ServerRequestInterface;
 
-class IpAddressDetector
+readonly class IpAddressDetector
 {
 
-    public function __construct(private readonly ?ServerRequestInterface $request = null)
+    public function __construct(private ?ServerRequestInterface $request = null)
     {
     }
 
     public function getIpAddress(): ?string
     {
-        $forwardedIp = $this->getParam('HTTP_X_FORWARDED_FOR');
+        $forwardedIp = $this->getServerParam('HTTP_X_FORWARDED_FOR');
 
         if ($forwardedIp !== null) {
             return explode(',', $forwardedIp)[0];
         }
-        return $this->getParam('REMOTE_ADDR');
+
+        return $this->getServerParam('REMOTE_ADDR');
     }
 
-    private function getParam(string $param): ?string
+    private function getServerParam(string $param): ?string
     {
         if ($this->request === null) {
             return $_SERVER[$param] ?? null;
         }
-        return $this->request->getQueryParams()[$param] ?? $_SERVER[$param] ?? null;
+        return $this->request->getServerParams()[$param] ?? $_SERVER[$param] ?? null;
     }
 
 }

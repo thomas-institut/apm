@@ -38,6 +38,7 @@ use APM\System\ApmContainerKey;
 use APM\System\User\UserManagerInterface;
 use APM\System\User\UserNotFoundException;
 use APM\ToolBox\HttpStatus;
+use APM\ToolBox\IpAddressDetector;
 use DateInterval;
 use DateTime;
 use Dflydev\FigCookies\FigRequestCookies;
@@ -178,7 +179,7 @@ class Authenticator
                 $success = true;
             }
         } else {
-            $userId = intval($_SESSION['userTid']);
+            $userId = intval($_SESSION['userId']);
             $this->debug('SITE : Session is set, user id = ' . $userId);
             if ($this->userManager->isUser($userId)) {
                 $this->debug("Id $userId is a user");
@@ -189,7 +190,7 @@ class Authenticator
         }
         if ($success) {
             $this->debug('SITE: Success, go ahead!');
-            $_SESSION['userid'] = $userId;
+            $_SESSION['userId'] = $userId;
             $this->container->set(ApmContainerKey::SITE_USER_ID, $userId);
             return $handler->handle($request);
         } else {
@@ -211,9 +212,9 @@ class Authenticator
     {
         session_start();
         $this->debugMode = true;
-        $this->debug('Login request');
-        $this->debug("Login headers", $request->getHeaders());
-        $this->debug('Request method is ' . $request->getMethod());
+//        $this->debug('Login request');
+//        $this->debug("Login headers", $request->getHeaders());
+//        $this->debug('Request method is ' . $request->getMethod());
         if ($request->getMethod() === 'POST') {
             $loginRequest = $this->parseApiLoginRequestData($request);
             if ($loginRequest === null) {
@@ -231,17 +232,17 @@ class Authenticator
 
             if ($userId !== -1 && $this->userManager->verifyPassword($userId, $pwd)) {
                 $userAgent = $request->getHeader('User-Agent')[0];
-                $ipAddress = $request->getServerParams()['REMOTE_ADDR'];
+                $ipAddressDetector =  new IpAddressDetector($request);
+                $ipAddress = $ipAddressDetector->getIpAddress();
                 $this->siteLogger->info("Login", [
-                    'id' => $userId,
-                    'idString' => Tid::toBase36String($userId),
+                    'userId' => Tid::toBase36String($userId),
                     'username' => $userName,
                     'userAgent' => $userAgent,
                     'ipAddress' => $ipAddress
                 ]);
                 // Success!
-                $_SESSION['userid'] = $userId;
-                $this->debug('Generating token cookie');
+                $_SESSION['userId'] = $userId;
+//                $this->debug('Generating token cookie');
                 try {
                     $token = $this->generateRandomToken();
                 } catch (Exception $e) {
@@ -262,12 +263,12 @@ class Authenticator
                 }
                 $fullToken = $this->generateFullToken($token, $userId);
                 if ($rememberMe === 'on') {
-                    $this->debug('User wants to be remembered');
+//                    $this->debug('User wants to be remembered');
                     $now = new DateTime();
                     $cookie = SetCookie::create($this->cookieName)
                         ->withValue($fullToken)
                         ->withExpires($now->add(
-                            new DateInterval('P14D')));
+                            new DateInterval('P30D')));
                 } else {
                     $cookie = SetCookie::create($this->cookieName)
                         ->withValue($fullToken);

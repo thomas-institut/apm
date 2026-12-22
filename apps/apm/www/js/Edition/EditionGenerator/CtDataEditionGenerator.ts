@@ -230,7 +230,7 @@ export class CtDataEditionGenerator extends EditionGenerator {
           // const words = ApparatusTools.getMainTextWordsForGroup({
           //   from: ctDataCustomEntry.from, to: ctDataCustomEntry.to
           // }, baseWitnessTokens, false, this.ctData.lang);
-          newEntry.lemmaType = 'auto';
+          // newEntry.lemmaType = 'auto';
           newEntry.mainTextWords = ApparatusTools.getMainTextWordsForRange(mainTextFrom, mainTextTo, mainText, this.ctData.lang);
           newEntry.subEntries = this.buildSubEntryArrayFromCustomSubEntries(customSubEntries);
           generatedApparatus.entries.push(newEntry);

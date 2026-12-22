@@ -21,6 +21,7 @@
 namespace APM\Api;
 
 use APM\CollationEngine\CollationEngine;
+use APM\Core\Logger\UserIdLoggerProcessor;
 use APM\System\ApmContainerKey;
 use APM\System\Config\ApmSystemConfig;
 use APM\System\LanguageManager;
@@ -109,17 +110,17 @@ abstract class ApiController implements LoggerAwareInterface, CodeDebugInterface
        $this->systemManager = $sm;
        $this->apiUserId = (int) $ci->get(ApmContainerKey::API_USER_ID); // this should be set by the authenticator!
 
-       /** @var LoggerInterface $logger */
        $logger = $ci->get(LoggerInterface::class);
-       if ($logger instanceof Logger) {
+       if (is_a($logger, Logger::class)) {
            $this->logger = $logger->withName('API');
+           $this->logger->pushProcessor(new UserIdLoggerProcessor($this->apiUserId));
        } else {
            $this->logger = $logger;
        }
 
        $this->apiCallName = self::CLASS_NAME . ":generic";
        $this->devMode = $apmConfig->general->devMode ?? false;
-       $this->responseFactory = new ApiResponseFactory($logger);
+       $this->responseFactory = new ApiResponseFactory($this->logger);
     }
 
     protected function setApiCallName(string $name) : void {

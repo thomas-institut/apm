@@ -21,6 +21,7 @@
 */
 
 html, body {
+    font-family: system-ui, "Noto Sans", sans-serif;
     height: 100%;
     width: 100%;
     min-height: 100%;

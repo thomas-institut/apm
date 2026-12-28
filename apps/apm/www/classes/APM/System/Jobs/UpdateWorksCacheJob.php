@@ -92,7 +92,10 @@ readonly class UpdateWorksCacheJob implements JobHandlerInterface
      * @param Element[] $elementArray
      * @return string[]
      */
-    private function getWorksMentioned(array $elementArray) : array {
+    private function getWorksMentioned(?array $elementArray) : array {
+        if ($elementArray === null) {
+            return [];
+        }
         $works = [];
         foreach ($elementArray as $element){
             foreach ($element->items as $item){

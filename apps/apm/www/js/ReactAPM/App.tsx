@@ -45,6 +45,8 @@ const Document = lazy(() => import('./Pages/Document/Document.js'));
 const DocDefinePages = lazy(() => import('./Pages/Document/DefinePages.js'));
 // @ts-ignore
 const AdminEntity = lazy(() => import('./Pages/AdminEntity/AdminEntity.js'));
+// @ts-ignore
+const Tags = lazy(() => import('./Pages/Tags/Tags.js'));
 
 const AppSettingsUrl: string = "app-settings";
 const ReactAppBaseUrlSuffix = '';
@@ -65,8 +67,18 @@ export interface AppContextProps {
   localCache: WebStorageKeyCache;
   apiClient: ApmApiClient;
   versionTag: string;
+  urls: AppUrls;
 }
 
+export interface AppUrls {
+  apmWiki: string;
+  bilderberg: string;
+  uniKoeln: string;
+  localImageRepository: string;
+  fontCss: string;
+  thomasInstitut: string;
+  averroesProjectWebsite: string;
+}
 
 const DefaultAppContext: AppContextProps = {
   devMode: false,
@@ -80,6 +92,7 @@ const DefaultAppContext: AppContextProps = {
   localCache: new WebStorageKeyCache('local', ''),
   apiClient: new ApmApiClient('', []),
   versionTag: '',
+  urls: { apmWiki: '', bilderberg: '', uniKoeln: '', localImageRepository: '', fontCss: '', thomasInstitut: '', averroesProjectWebsite: ''},
 };
 export const AppContext: Context<AppContextProps> = createContext(DefaultAppContext);
 
@@ -208,7 +221,8 @@ function RealApp() {
         reactAppBaseUrl: reactAppBaseUrl,
         localCache: localCache,
         apiClient: apmDataProxy,
-        versionTag: `${data.appVersion} (${data.versionDate}${data.versionExtra !== '' ? ', ' + data.versionExtra : ''})`
+        versionTag: `${data.appVersion} (${data.versionDate}${data.versionExtra !== '' ? ', ' + data.versionExtra : ''})`,
+        urls: data.urls,
       };
       RouteUrls.setBaseUrl(reactAppBaseUrl);
       setStatus(StatusInitializationReady);
@@ -272,7 +286,7 @@ function RealApp() {
 
   const routesWithTopBar = [
     RouteUrls.home(), RouteUrls.dashboard(), RouteUrls.docs(),
-    RouteUrls.works(), RouteUrls.people(), RouteUrls.search(), RouteUrls.help(),
+    RouteUrls.works(), RouteUrls.people(), RouteUrls.search(), RouteUrls.tags(), RouteUrls.help(),
     RouteUrls.patternAdminEntity(), RouteUrls.patternPerson(), RouteUrls.patternWork(),
     RouteUrls.patternChunk(), RouteUrls.patternDocumentBeta(), RouteUrls.patternDocDefinePages()
   ];
@@ -312,6 +326,7 @@ function RealApp() {
               <Route id="works" path={RouteUrls.works()} element={<Works/>}/>
               <Route id="people" path={RouteUrls.people()} element={<People/>}/>
               <Route id="search" path={RouteUrls.search()} element={<Search/>}/>
+              <Route id="tags" path={RouteUrls.tags()} element={<Tags/>}/>
               <Route id="mce" path={RouteUrls.patternMultiChunkEdition()} element={<MultiChunkEdition/>}/>
               <Route id="ec" path={RouteUrls.patternSingleChunkEdition()} element={<EditionComposer/>}/>
               <Route id="ct" path={RouteUrls.patternCollationTable()} element={<EditionComposer/>}/>

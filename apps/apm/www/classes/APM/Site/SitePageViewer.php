@@ -160,7 +160,7 @@ class SitePageViewer extends SiteController
         }
 
         [$viteJsImportsHtml, $viteCssImportsHtml] = $this->getViteImportHtml([ 'js/pages/PageViewer/PageViewer.js']);
-        $legacyPrefix  = $this->systemConfig->general->devMode ? 'public' : 'dist';
+        $distDirectory  = $this->systemConfig->general->devMode ? 'public' : 'dist';
 
         return $this->renderLegacyPage($response, self::PAGE_VIEWER_TWIG, [
             'navByPage' => $byPage,  // i.e., navigate by sequence
@@ -180,7 +180,7 @@ class SitePageViewer extends SiteController
             'deepZoom' => $deepZoom,
             'viteJsImportsHtml' => $viteJsImportsHtml,
             'viteCssImportsHtml' => $viteCssImportsHtml,
-            'legacyPrefix' => $legacyPrefix,
+            'distDirectory' => $distDirectory,
         ]);
     }
 

@@ -26,6 +26,7 @@
 
 namespace APM\Site;
 
+use APM\Core\Logger\UserIdLoggerProcessor;
 use APM\System\ApmContainerKey;
 use APM\System\Cache\SystemMainDataCache;
 use APM\System\Config\ApmSystemConfig;
@@ -37,6 +38,7 @@ use APM\System\User\UserManagerInterface;
 use APM\System\User\UserNotFoundException;
 use APM\ToolBox\BaseUrlDetector;
 use APM\ToolBox\HttpStatus;
+use Monolog\Logger;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\ContainerInterface;
 use Psr\Container\NotFoundExceptionInterface;
@@ -84,6 +86,9 @@ class SiteController
         if ($this->container->has(ApmContainerKey::SITE_USER_ID)) {
             $this->userAuthenticated = true;
             $this->userId = $this->container->get(ApmContainerKey::SITE_USER_ID);
+            if (is_a($logger, Logger::class)) {
+                $logger->pushProcessor(new UserIdLoggerProcessor($this->userId));
+            }
         }
     }
 

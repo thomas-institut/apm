@@ -19,6 +19,8 @@ final class AppSettings
     public string $versionExtra;
     public string $cacheDataId;
 
+    public AppUrls $urls;
+
 
     static public function generateFromConfig(ApmSystemConfig $config): self
     {
@@ -34,6 +36,17 @@ final class AppSettings
         $settings->versionDate = $config->version->versionDate;
         $settings->versionExtra = $config->version->versionExtra;
         $settings->cacheDataId = $config->version->jsAppCacheDataId;
+
+        $urls = new AppUrls();
+        $urls->apmWiki = $config->url->apmWiki;
+        $urls->bilderberg = $config->url->bilderberg;
+        $urls->uniKoeln = $config->url->uniKoeln;
+        $urls->localImageRepository = $config->url->localImageRepository;
+        $urls->fontCss = $config->url->fontCss;
+        $urls->thomasInstitut = $config->url->thomasInstitut;
+        $urls->averroesProjectWebsite = $config->url->averroesProjectWebsite;
+        $settings->urls = $urls;
+
         return $settings;
 
     }

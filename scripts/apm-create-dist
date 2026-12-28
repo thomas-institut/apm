@@ -25,7 +25,7 @@
 #
 
 
-USAGE="USAGE: apm-create-dist <version> <base dir, e.g. '/apm' or ''> [--mac]"
+USAGE="USAGE: apm-create-dist <version> [--mac]"
 
 if (("$#" < 2)) ; then
    echo "$USAGE"
@@ -33,13 +33,8 @@ if (("$#" < 2)) ; then
 fi
 
 VERSION=$1
-BASE_DIR=$2
 MAC=$3
 
-if [[ $BASE_DIR != /* ]]; then
-  echo "Error: base dir must start with '/' " >&2
-  exit 1
-fi
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 APM_SRC_BASE="$SCRIPT_DIR/../apps/apm"
@@ -50,7 +45,7 @@ CUR_DIR=$(pwd)
 TMP_DIR=$TMP/$DIST_NAME
 TAR_NAME=$DIST_NAME.tar.gz
 
-NPM_BUILD_FRONTEND="npm run build -w apm-frontend -- --base=$BASE_DIR/dist"
+NPM_BUILD_FRONTEND="npm run build -w apm-frontend"
 NPM_BUILD_NODE_SERVICE="cd \"$APM_SRC_BASE/node-service\"; npm run build; cd \"$SCRIPT_DIR\""
 
 echo Creating temporary directory

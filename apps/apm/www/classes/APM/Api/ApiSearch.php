@@ -14,6 +14,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use RuntimeException;
 use ThomasInstitut\DataCache\ItemNotInCacheException;
+use ThomasInstitut\Http\HttpStatus;
 use ThomasInstitut\TimeString\TimeString;
 
 class ApiSearch extends ApiController
@@ -380,6 +381,31 @@ class ApiSearch extends ApiController
     {
         $this->setApiCallName(self::CLASS_NAME . ':' . __FUNCTION__);
         return $this->getListResponse($request, $response, CacheKey::ApiSearchEditions);
+    }
+
+    /**
+     * Returns all tags from the tags index, incl. data about tagged entity IDs and lemmata.
+     */
+    public function getTags(Request $request, Response $response): Response
+    {
+        $this->setApiCallName(self::CLASS_NAME . ':' . __FUNCTION__);
+
+        try {
+            $tags = $this->searchManager->getIndexedTags();
+        } catch (SearchManagerException $e) {
+            return $this->responseWithJson($response, [
+                'tags' => [],
+                'serverTime' => TimeString::now(),
+                'status' => 'Typesense query problem',
+                'errorData' => $e->getMessage(),
+            ], HttpStatus::INTERNAL_SERVER_ERROR);
+        }
+
+        return $this->responseWithJson($response, [
+            'tags' => $tags,
+            'serverTime' => TimeString::now(),
+            'status' => 'OK',
+        ]);
     }
 
     /**

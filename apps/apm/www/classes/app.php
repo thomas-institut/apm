@@ -19,6 +19,7 @@ use APM\Api\ApiWorks;
 use APM\Site\SiteChunkPage;
 use APM\Site\SiteCollationTable;
 use APM\Site\SiteDocuments;
+use APM\Site\SiteMonitoring;
 use APM\Site\SitePageViewer;
 use APM\Site\SitePeople;
 use APM\Site\SiteReact;
@@ -1164,6 +1165,21 @@ function createApiSearchRoutes(RouteCollectorProxy $group): void
     $group->any("/search/editors",
         [ApiSearch::class, 'getEditorNames']);
 
+    /**
+     * Returns all tags incl. data about tagged entity IDs and lemmata
+     *
+     * API Inventory:
+     *    Method: GET
+     *    Authentication: user token
+     *    Uses action: no
+     *    PHP Unit Test: yes
+     *    PHP Input Schema: none
+     *    PHP Output Schema: tags, serverTime, status
+     *    ApiClient Method: none
+     */
+    $group->get("/search/tags",
+        [ApiSearch::class, 'getTags']);
+
 }
 
 function createApiTranscriptionRoutes(RouteCollectorProxy $group): void
@@ -1374,4 +1390,6 @@ function createSiteUnauthenticatedRoutes(App $app): void
         ->setName('login');
 
     $app->get('/app-settings', [SiteSettings::class, 'getSiteSettings']);
+
+    $app->get('/ping', [SiteMonitoring::class, 'ping']);
 }

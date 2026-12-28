@@ -69,6 +69,14 @@ interface SearchIndexManager
      */
     public function getEditionTitles(): array;
 
+    /**
+     * Returns all indexed tags with their entity IDs and lemmata.
+     *
+     * @return array<int, array{tag: string, entity_ids: int[], lemmata: array<int, array{lemma: string, table_id: int, chunk_id: int, from: int, to: int, title?: string, apparatus_type?: string}>}>
+     * @throws SearchManagerException
+     */
+    public function getIndexedTags(): array;
+
 
     /**
      * Resets the search index.
@@ -142,6 +150,25 @@ interface SearchIndexManager
      * @return bool
      */
     public function updateTranscriptionInIndex(int $docId, int $pageNumber, int $column, bool $forceUpdate = false): bool;
+
+
+    /**
+     * Deletes all tag occurrences for a collation table from the search index.
+     *
+     * @param int $tableId
+     * @return void
+     */
+    public function deleteTagsFromIndex(int $tableId): void;
+
+
+    /**
+     * Updates tags for a collation table in the search index.
+     *
+     * @param int $tableId
+     * @param bool $forceUpdate
+     * @return bool
+     */
+    public function updateTagsInIndex(int $tableId, bool $forceUpdate = false): bool;
 
 
     /**

@@ -2,7 +2,10 @@
 
 namespace APM\System\Factories;
 
+use APM\Core\Logger\IpAddressLoggerProcessor;
+use APM\Core\Logger\RequestIdLoggerProcessor;
 use APM\System\Config\ApmSystemConfig;
+use APM\ToolBox\IpAddressDetector;
 use Exception;
 use Monolog\Handler\ErrorLogHandler;
 use Monolog\Handler\StreamHandler;
@@ -17,9 +20,9 @@ class LoggerFactory
 {
 
     private static array $serverLoggerFields = [
+        'host' => 'HTTP_HOST',
         'method' => 'REQUEST_METHOD',
         'url' => 'REQUEST_URI',
-        'ip' => 'REMOTE_ADDR',
         'referrer' => 'HTTP_REFERER',
     ];
 
@@ -55,8 +58,12 @@ class LoggerFactory
             $logger->pushHandler($phpLog); // @codeCoverageIgnore
         }
 
-        $logger->pushProcessor(new WebProcessor(null, self::$serverLoggerFields));
+        $fields = self::$serverLoggerFields;
 
+        $ipAddressDetector = new IpAddressDetector();
+        $logger->pushProcessor(new WebProcessor(null, $fields));
+        $logger->pushProcessor(new IpAddressLoggerProcessor($ipAddressDetector->getIpAddress()));
+        $logger->pushProcessor(new RequestIdLoggerProcessor());
         return $logger;
     }
 

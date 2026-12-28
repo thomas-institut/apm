@@ -44,6 +44,10 @@
   white-space: nowrap;
 }
 
+.ct-panel-toolbar button {
+    border: none;
+}
+
 .ct-panel-toolbar .ct-toolbar-toggle input {
   margin: 0;
 }

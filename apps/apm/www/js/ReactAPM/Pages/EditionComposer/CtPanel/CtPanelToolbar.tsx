@@ -98,7 +98,7 @@ export default function CtPanelToolbar(props: CtPanelToolbarProps) {
 
     <div className="panel-toolbar-group ct-toolbar-characters">
       {props.toolbarCharacters.map((character, index) => <Button type="button" variant="outline-secondary" size="sm"
-                                                                   className={`text-button text-${props.lang} tb-ch-button-${index} tb-button`}
+                                                                   className={`text-button tb-ch-button-${index} tb-button`}
                                                                    key={`${character.title}-${index}`}
                                                                    title={`${character.title} (click to copy)`}
                                                                    onClick={() => navigator.clipboard.writeText(character.character)}>

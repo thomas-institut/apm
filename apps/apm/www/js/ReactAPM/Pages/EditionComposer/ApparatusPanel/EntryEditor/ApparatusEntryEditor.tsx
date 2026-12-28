@@ -31,6 +31,7 @@ import './ApparatusEntryEditor.css';
 
 interface ApparatusEntryEditorProps {
   entry: ApparatusEntry;
+  entryIndex: number;
   ctRange: CtRange;
   lang: string;
   sigla: string[];
@@ -96,7 +97,7 @@ function getCtColumnsText(ctRange: CtRange): string {
  * clicks on the 'Update Apparatus' button.
  */
 export default function ApparatusEntryEditor({
-                                               entry, ctRange, lang, sigla, siglaGroups, onUpdate, onCancel
+                                               entry, entryIndex, ctRange, lang, sigla, siglaGroups, onUpdate, onCancel
                                              }: ApparatusEntryEditorProps) {
   const [originalEntry] = useState(() => ApparatusEntry.clone(entry));
   const [state, setState] = useState<EditorState>(() => getInitialState(ApparatusEntry.clone(entry)));
@@ -108,6 +109,8 @@ export default function ApparatusEntryEditor({
   const updateEntry = (change: (entry: ApparatusEntry) => ApparatusEntry) => {
     setState(previous => ({...previous, entry: change(previous.entry)}));
   };
+
+  const isNew = entryIndex === -1;
 
   const keywordLabel = (keyword: string) => <i>{ApparatusCommon.getKeywordString(keyword, lang)}</i>;
 
@@ -188,9 +191,9 @@ export default function ApparatusEntryEditor({
     }));
   };
 
-  return <div className={`aei-form apparatus-entry-editor text-${lang}`} onClick={(event) => event.stopPropagation()}>
+  return <div className={`aei-form apparatus-entry-editor`} onClick={(event) => event.stopPropagation()}>
     <div className="form-header">
-      <h5 className="form-title">Apparatus Entry</h5>
+      <h1 className="form-title">Apparatus Entry {isNew && <span className="aei-new-entry">NEW</span>}</h1>
     </div>
     <div className="form-body">
       <div className="aei-field-row">

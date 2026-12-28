@@ -22,6 +22,23 @@
         gap: 0.5rem;
     }
 
+    h1.form-title {
+        font-weight: bold;
+        font-size: 1.7em;
+        margin: 1rem 0;
+    }
+
+    .aei-new-entry {
+        font-family: sans-serif;
+        font-weight: normal;
+        font-size: 0.6em;
+        margin-left: 0.5em;
+        border: 1px solid red;
+        border-radius: 0.3em;
+        padding: 0.1em 0.2em;
+        color: red;
+    }
+
     .multi-toggle {
         font-size: 0.9em;
     }
@@ -51,7 +68,7 @@
     }
 
     .sub-entry-type-label {
-        min-width: 8rem;
+        min-width: 4rem;
         font-size: 0.75rem;
         color: gray;
     }
@@ -100,6 +117,40 @@
 
     .move-btn {
         border: none;
+        background-color: transparent;
+        color: inherit;
+    }
+
+    .sub-entry-buttons {
+        button {
+            border: none;
+            background-color: transparent;
+            color: inherit;
+        }
+    }
+
+    .fmt-text-quill-editor {
+        margin: 0.5rem 0;
+
+        .fte-toolbar{
+            background-color: #090909;
+            padding: 0 3px;
+        }
+
+        button {
+            border: none;
+            margin: 0;
+            padding: 0 0.1em;
+            background-color: transparent;
+            color: white;
+        }
+    }
+    select.hand-select {
+        border: none;
+        appearance: none;
+        font-size: 0.8em;
+        padding: 0;
+        transform: translateY(-0.5em);
         background-color: transparent;
         color: inherit;
     }

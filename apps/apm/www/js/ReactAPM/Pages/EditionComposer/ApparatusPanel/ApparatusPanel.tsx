@@ -164,6 +164,7 @@ export function ApparatusPanel({
         <ApparatusEntryEditor
           key={`${editedEntryInfo.entryIndex}-${editedEntryInfo.ctRange.from}-${editedEntryInfo.ctRange.to}`}
           entry={editedEntryInfo.entry}
+          entryIndex={editedEntryInfo.entryIndex}
           ctRange={editedEntryInfo.ctRange}
           lang={lang}
           sigla={sigla}

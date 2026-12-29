@@ -42,6 +42,15 @@ vi.mock('@/ReactAPM/Pages/EditionComposer/MainTextPanel/EditionMainTextEditorWra
 // @ts-expect-error test-only global binding
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+function getModeOption(container: HTMLElement, label: string): HTMLElement {
+  const option = [...container.querySelectorAll<HTMLElement>('.main-text-panel-toolbar .multi-toggle .mt-option')]
+    .find((element) => element.textContent === label);
+  if (option === undefined) {
+    throw new Error(`Could not find main text mode option: ${label}`);
+  }
+  return option;
+}
+
 describe('MainTextPanel', () => {
   it('shows apparatus coverage highlights in apparatus mode but not text mode', async () => {
     const container = document.createElement('div');
@@ -68,10 +77,9 @@ describe('MainTextPanel', () => {
     expect(container.querySelectorAll('.apparatus-coverage-highlighted')).toHaveLength(1);
 
     for (const [mode, expectedApparatusHighlights] of [['Apparatus', 1], ['Text', 0]] as const) {
-      const modeButton = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
-        .find(button => button.textContent === mode)!;
-      await act(async () => modeButton.click());
+      await act(async () => getModeOption(container, mode).click());
 
+      expect(getModeOption(container, mode).classList.contains('mt-selected')).toBe(true);
       expect(container.querySelector('.main-text-view-controls')).toBeNull();
       expect(container.querySelectorAll('.highlighted-token')).toHaveLength(0);
       expect(container.querySelectorAll('.apparatus-coverage-highlighted')).toHaveLength(expectedApparatusHighlights);
@@ -104,9 +112,8 @@ describe('MainTextPanel', () => {
     await act(async () => root.render(<MainTextPanel mainText={[mainText]} ctData={ctData}
       apparatuses={[]} activeApparatusIndex={null} sigla={['E']} canEdit highlightedTokenRange={null}
       onCommitTextEdit={onCommitTextEdit} editionWitnessTokenNormalizer={token => token}/>));
-    const textModeButton = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
-      .find(button => button.textContent === 'Text')!;
-    await act(async () => textModeButton.click());
+    await act(async () => getModeOption(container, 'Text').click());
+    expect(getModeOption(container, 'Text').classList.contains('mt-selected')).toBe(true);
 
     await act(async () => container.querySelector<HTMLButtonElement>('.mock-change-text')!.click());
     await act(async () => new Promise(resolve => setTimeout(resolve, 650)));

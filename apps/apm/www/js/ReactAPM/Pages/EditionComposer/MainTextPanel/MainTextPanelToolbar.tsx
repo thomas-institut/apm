@@ -1,6 +1,7 @@
-import {Button, ButtonGroup, Form} from "react-bootstrap";
+import {Form} from "react-bootstrap";
 import {Apparatus} from "@/Edition/Apparatus";
 import SwitchToggle from "@/ReactAPM/Components/NiceToggle/SwitchToggle";
+import MultiToggle, {MultiToggleOptionSpec} from "@/ReactAPM/Components/MultiToggle/MultiToggle";
 
 export type MainTextEditMode = 'view' | 'apparatus' | 'text';
 export type ApparatusHighlightSelection = 'all' | 'none' | 'active' | number;
@@ -24,23 +25,20 @@ export default function MainTextPanelToolbar({mode, canEdit, apparatuses, appara
                                                showApparatusPopovers, onModeChange, onChangeApparatusHighlightSelection,
                                                onChangeApparatusPopovers, apparatusTargetSelection = 'active',
                                                onChangeApparatusTargetSelection}: MainTextPanelToolbarProps) {
-  const modes: Array<{mode: MainTextEditMode, label: string, disabled?: boolean}> = [
-    {mode: 'view', label: 'View'},
-    {mode: 'apparatus', label: 'Apparatus', disabled: !canEdit},
-    {mode: 'text', label: 'Text', disabled: !canEdit},
+  const modeToggleSpecs: MultiToggleOptionSpec[] = [
+    {key: 'view', label: 'View'},
+    {key: 'apparatus', label: 'Apparatus', disabled: !canEdit},
+    {key: 'text', label: 'Text', disabled: !canEdit},
   ];
 
   return <div className="panel-toolbar main-text-panel-toolbar">
-    <div className="main-text-mode-controls">
-      <span>Mode: </span>
-      <ButtonGroup size="sm" role="group" aria-label="Main text mode">
-        {modes.map(({mode: option, label, disabled}) => <Button key={option} type="button"
-                                                                 variant={mode === option ? 'secondary' : 'outline-secondary'}
-                                                                 aria-pressed={mode === option}
-                                                                 disabled={disabled}
-                                                                 onClick={() => onModeChange(option)}>{label}</Button>)}
-      </ButtonGroup>
+
+
+    <div className="panel-toolbar-group">
+      <span>Mode:</span>
+      <MultiToggle options={modeToggleSpecs} selected={mode} onChange={(option: string) => onModeChange(option as MainTextEditMode)} />
     </div>
+
     {mode === 'view' && <div className="main-text-view-controls">
       <Form.Group className="main-text-apparatus-highlight-control" controlId="main-text-apparatus-highlights">
         <Form.Label className="mb-0">Highlight App.</Form.Label>
@@ -65,8 +63,11 @@ export default function MainTextPanelToolbar({mode, canEdit, apparatuses, appara
           </option>)}
         </Form.Select>
       </Form.Group>
-      <div>Popovers: </div><SwitchToggle isOn={showApparatusPopovers} onClick={(state)=>onChangeApparatusPopovers(state)} />
+      <div className='panel-toolbar-group'>
+        <span>Popovers</span><SwitchToggle isOn={showApparatusPopovers} onClick={(state)=>onChangeApparatusPopovers(state)} />
+      </div>
     </div>}
+
     {mode === 'apparatus' && onChangeApparatusTargetSelection !== undefined &&
       <div className="main-text-apparatus-target-control">
         <Form.Group className="main-text-apparatus-highlight-control" controlId="main-text-apparatus-target">

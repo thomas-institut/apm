@@ -13,6 +13,15 @@ import MainTextPanel from '@/ReactAPM/Pages/EditionComposer/MainTextPanel/MainTe
 // @ts-expect-error test-only global binding
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+function getModeOption(container: HTMLElement, label: string): HTMLElement {
+  const option = [...container.querySelectorAll<HTMLElement>('.main-text-panel-toolbar .multi-toggle .mt-option')]
+    .find((element) => element.textContent === label);
+  if (option === undefined) {
+    throw new Error(`Could not find main text mode option: ${label}`);
+  }
+  return option;
+}
+
 function buildToken(text: string, index: number): MainTextToken {
   const token = new MainTextToken().setText(text, index);
   token.originalIndex = index;
@@ -35,9 +44,8 @@ async function renderPanel(activeApparatusIndex: number | null, onQuickEdit = vi
                                                    sigla={['A', 'B']} canEdit highlightedTokenRange={null}
                                                    onQuickEdit={onQuickEdit}
                                                    onEditApparatusEntry={onEditApparatusEntry}/>));
-  await act(async () => {
-    Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Apparatus')!.click();
-  });
+  await act(async () => getModeOption(container, 'Apparatus').click());
+  expect(getModeOption(container, 'Apparatus').classList.contains('mt-selected')).toBe(true);
   return {container, onQuickEdit, onEditApparatusEntry};
 }
 

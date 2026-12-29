@@ -28,6 +28,13 @@
             gap: 1rem;
         }
 
+        .panel-toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0;
+        }
+
         .main-text-apparatus-highlight-control {
             display: flex;
             align-items: center;

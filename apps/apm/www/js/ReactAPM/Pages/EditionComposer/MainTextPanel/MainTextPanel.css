@@ -74,17 +74,16 @@
 
     .main-text-viewer {
         position: relative;
-        padding: 0 3em;
+        padding: 1em 3em;
     }
 
     .main-text-text-editor {
         display: grid;
         grid-template-rows: auto auto 1fr minmax(0, 10em) auto;
-        gap: 0.75rem;
         height: 100%;
         min-height: 0;
         overflow: auto;
-        padding: 0.75rem 1rem;
+        padding: 0.25rem;
     }
 
     .main-text-text-editor-controls, .main-text-text-editor-actions {
@@ -96,7 +95,7 @@
     .edition-main-text-editor {
         display: flex;
         flex-direction: column;
-        border: 1px solid silver;
+        border: 1px solid var(--tool-bar-bg-color);
         margin-bottom: 1em;
         padding: 0;
     }
@@ -105,6 +104,8 @@
         background-color: var(--tool-bar-bg-color);
         margin: 0;
         padding: 0.25em;
+        border: 1px solid var(--tool-bar-bg-color);
+        border-bottom: none;
 
         button {
             background-color: transparent;
@@ -155,6 +156,11 @@
     .text-la {
         font-family: var(--latin-apparatus-font-family), serif;
         font-size: 14pt;
+    }
+
+    .numbering-label, .blot-numbering-label {
+        color: blue;
+        background-color: #f6f6f6;
     }
 
     .paragraph.normal {

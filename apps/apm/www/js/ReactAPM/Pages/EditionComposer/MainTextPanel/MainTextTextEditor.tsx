@@ -21,11 +21,13 @@ import {EditionMainTextEditor, EditionMainTextEditorFormatState} from '@/Edition
 interface MainTextTextEditorProps {
   mainText: MainTextToken[];
   ctData: CtDataInterface;
+  detectNumberingLabels: boolean;
   editionWitnessTokenNormalizer: (token: WitnessToken) => WitnessToken;
   onCommit: (changes: MainTextEditChange[], baseTokens: WitnessTokenInterface[]) => Promise<boolean>;
 }
 
-export default function MainTextTextEditor({mainText, ctData, editionWitnessTokenNormalizer, onCommit}: MainTextTextEditorProps) {
+export default function MainTextTextEditor({mainText, ctData, detectNumberingLabels, editionWitnessTokenNormalizer,
+                                              onCommit}: MainTextTextEditorProps) {
   const [formatState, setFormatState] = useState<EditionMainTextEditorFormatState>({
     bold: false, italic: false, numberingLabel: false, small: false, superscript: false, heading: null
   });
@@ -33,7 +35,6 @@ export default function MainTextTextEditor({mainText, ctData, editionWitnessToke
   const [baseTokens] = useState(() => deepCopy(ctData.witnesses[ctData.editionWitnessIndex]?.tokens ?? []));
   const [initialFmtText] = useState(() => convertMainTextToFmtText(mainText));
   const [editorKey, setEditorKey] = useState(0);
-  const [detectNumberingLabels, setDetectNumberingLabels] = useState(false);
   const [detectIntraWordQuotationMarks, setDetectIntraWordQuotationMarks] = useState(ctData.lang === 'he');
   const [changes, setChanges] = useState<MainTextEditChange[] | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
@@ -108,6 +109,14 @@ export default function MainTextTextEditor({mainText, ctData, editionWitnessToke
     }, 500);
   }, [calculateChanges, diffEngine]);
 
+  useEffect(() => {
+    const changed = detectNumberingLabelsRef.current !== detectNumberingLabels;
+    detectNumberingLabelsRef.current = detectNumberingLabels;
+    if (changed) {
+      scheduleCalculation(latestFmtTextRef.current);
+    }
+  }, [detectNumberingLabels, scheduleCalculation]);
+
   const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -178,14 +187,8 @@ export default function MainTextTextEditor({mainText, ctData, editionWitnessToke
     }
   };
 
-  return <div className={`main-text-text-editor text-${ctData.lang}`}>
+  return <div className={`main-text-text-editor`}>
     <div className="main-text-text-editor-controls">
-      <Form.Check type="switch" id="main-text-auto-numbering-labels" label="Auto NL"
-                  checked={detectNumberingLabels} onChange={(event) => {
-                    detectNumberingLabelsRef.current = event.currentTarget.checked;
-                    setDetectNumberingLabels(event.currentTarget.checked);
-                    scheduleCalculation(latestFmtTextRef.current);
-                  }}/>
       {ctData.lang === 'he' && <Form.Check type="switch" id="main-text-smart-quotation-marks" label="Smart QM"
                                            checked={detectIntraWordQuotationMarks} onChange={(event) => {
                                              detectIntraWordQuotationMarksRef.current = event.currentTarget.checked;

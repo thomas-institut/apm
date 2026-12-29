@@ -25,8 +25,6 @@ describe('MainTextEditorToolbar', () => {
     for (const [lang, characterButton] of [['la', '.leftDQM-btn'], ['he', '.maqaf-btn']] as const) {
       await act(async () => root.render(<MainTextEditorToolbar lang={lang} formatState={emptyFormatState}
         onToggleFormat={vi.fn()} onToggleHeading={vi.fn()} onInsertCharacter={vi.fn()}/>));
-
-      expect(container.querySelector('.fte-toolbar')?.classList.contains(`text-${lang}`)).toBe(true);
       expect(container.querySelector<HTMLButtonElement>('.bold-btn')?.title).toBe('Bold');
       expect(container.querySelector<HTMLButtonElement>('.heading1-btn')?.title).toBe('Heading 1');
       expect(container.querySelector(characterButton)).not.toBeNull();

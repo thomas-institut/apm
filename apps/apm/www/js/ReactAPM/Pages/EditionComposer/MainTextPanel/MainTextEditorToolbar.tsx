@@ -31,7 +31,7 @@ export default function MainTextEditorToolbar({lang, formatState, onToggleFormat
   const preventEditorBlur = (event: React.MouseEvent<HTMLButtonElement>) => event.preventDefault();
   const separator = <span className="mte-tb-sep">&nbsp;</span>;
 
-  return <div className={`fte-toolbar text-${lang}`}>
+  return <div className={`fte-toolbar`}>
     {simpleFormats.map(format => <button key={format} type="button" className={`${format}-btn${formatState[format] ? ' on' : ''}`}
                                          title={formatButtons[format].title} onMouseDown={preventEditorBlur}
                                          onClick={() => onToggleFormat(format)}

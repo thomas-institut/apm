@@ -9,6 +9,7 @@ import type {FmtText} from '@thomas-inst/fmt-text';
 import {CtDataInterface} from '@/CtData/CtDataInterface';
 import {Apparatus} from '@/Edition/Apparatus';
 import {ApparatusEntry} from '@/Edition/ApparatusEntry';
+import {MainTextEditChange} from '@/Edition/MainTextEditChanges';
 import {MainTextToken} from '@/Edition/MainTextToken';
 import * as WitnessTokenType from '@/Witness/WitnessTokenType';
 import MainTextPanel from '@/ReactAPM/Pages/EditionComposer/MainTextPanel/MainTextPanel';
@@ -33,7 +34,14 @@ vi.mock('@/ReactAPM/Pages/EditionComposer/MainTextPanel/EditionMainTextEditorWra
             setText('changed');
             onChange(fromString('changed'));
           }
-        }, 'Edit text')
+        }, 'Edit text'),
+        React.createElement('button', {
+          className: 'mock-change-numbering-text', type: 'button',
+          onClick: () => {
+            setText('[1] edited');
+            onChange(fromString('[1] edited'));
+          }
+        }, 'Edit numbering text')
       );
     }
   };
@@ -49,6 +57,14 @@ function getModeOption(container: HTMLElement, label: string): HTMLElement {
     throw new Error(`Could not find main text mode option: ${label}`);
   }
   return option;
+}
+
+function getNumberingLabelsToggle(container: HTMLElement): HTMLElement {
+  const toggle = container.querySelector<HTMLElement>('.main-text-numbering-labels-control .nice-toggle');
+  if (toggle === null) {
+    throw new Error('Could not find Numbering Labels toggle');
+  }
+  return toggle;
 }
 
 describe('MainTextPanel', () => {
@@ -73,6 +89,7 @@ describe('MainTextPanel', () => {
                                                      onHoverApparatusEntries={onHoverApparatusEntries}/>));
 
     expect(container.querySelector('.main-text-view-controls')).not.toBeNull();
+    expect(container.querySelector('.main-text-numbering-labels-control')).toBeNull();
     expect(container.querySelectorAll('.highlighted-token')).toHaveLength(1);
     expect(container.querySelectorAll('.apparatus-coverage-highlighted')).toHaveLength(1);
 
@@ -80,6 +97,7 @@ describe('MainTextPanel', () => {
       await act(async () => getModeOption(container, mode).click());
 
       expect(getModeOption(container, mode).classList.contains('mt-selected')).toBe(true);
+      expect(container.querySelector('.main-text-numbering-labels-control') !== null).toBe(mode === 'Text');
       expect(container.querySelector('.main-text-view-controls')).toBeNull();
       expect(container.querySelectorAll('.highlighted-token')).toHaveLength(0);
       expect(container.querySelectorAll('.apparatus-coverage-highlighted')).toHaveLength(expectedApparatusHighlights);
@@ -90,6 +108,65 @@ describe('MainTextPanel', () => {
       expect(onHoverApparatusEntries).not.toHaveBeenCalled();
       expect(container.querySelector('.main-text-apparatus-popover')).toBeNull();
     }
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it('controls automatic numbering-label detection from the text toolbar', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const mainText = new MainTextToken().setText('[1]', 0);
+    const baseToken = {tokenClass: 'edition', tokenType: WitnessTokenType.WORD, text: '[1]'};
+    const ctData = {
+      type: 'edition', lang: 'la', editionWitnessIndex: 0,
+      witnesses: [{witnessType: 'edition', tokens: [baseToken]}],
+      collationMatrix: [[0]], groupedColumns: [], customApparatuses: [],
+      automaticNormalizationsApplied: [], witnessOrder: [0], sigla: ['E'], siglaGroups: []
+    } as unknown as CtDataInterface;
+    let committedTokenTypes: string[] = [];
+    let committedTexts: Array<string | undefined> = [];
+    const onCommitTextEdit = vi.fn(async (changes: MainTextEditChange[]) => {
+      committedTokenTypes = changes.flatMap(change => change.newToken === undefined ? [] : [change.newToken.tokenType]);
+      committedTexts = changes.flatMap(change => change.newToken === undefined ? [] : [change.newToken.text]);
+      return true;
+    });
+
+    await act(async () => root.render(<MainTextPanel mainText={[mainText]} ctData={ctData}
+      apparatuses={[]} activeApparatusIndex={null} sigla={['E']} canEdit highlightedTokenRange={null}
+      onCommitTextEdit={onCommitTextEdit} editionWitnessTokenNormalizer={token => token}/>));
+
+    expect(container.querySelector('.main-text-numbering-labels-control')).toBeNull();
+    await act(async () => getModeOption(container, 'Text').click());
+    expect(container.querySelector('.main-text-text-editor-controls')?.textContent).not.toContain('Auto NL');
+    expect(getNumberingLabelsToggle(container).classList.contains('off')).toBe(true);
+    await act(async () => container.querySelector<HTMLButtonElement>('.mock-change-numbering-text')!.click());
+    expect(container.querySelector<HTMLTextAreaElement>('.mock-edition-main-text-editor')!.value).toBe('[1] edited');
+
+    await act(async () => getNumberingLabelsToggle(container).click());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 650)));
+    const enabledChanges = container.querySelector('.main-text-edit-changes-info')?.textContent;
+    expect(enabledChanges).toContain('change');
+    expect(container.querySelector<HTMLTextAreaElement>('.mock-edition-main-text-editor')!.value).toBe('[1] edited');
+
+    await act(async () => getNumberingLabelsToggle(container).click());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 650)));
+    const disabledChanges = container.querySelector('.main-text-edit-changes-info')?.textContent;
+    expect(disabledChanges).not.toBe(enabledChanges);
+    expect(getNumberingLabelsToggle(container).classList.contains('off')).toBe(true);
+    expect(container.querySelector<HTMLTextAreaElement>('.mock-edition-main-text-editor')!.value).toBe('[1] edited');
+
+    await act(async () => getNumberingLabelsToggle(container).click());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 650)));
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent === 'Commit')!.click());
+    expect(onCommitTextEdit).toHaveBeenCalledTimes(1);
+    expect(committedTokenTypes).toContain(WitnessTokenType.NUMBERING_LABEL);
+    expect(committedTexts).toContain('edited');
+
+    await act(async () => getModeOption(container, 'Text').click());
+    expect(getNumberingLabelsToggle(container).classList.contains('off')).toBe(true);
 
     await act(async () => root.unmount());
     container.remove();

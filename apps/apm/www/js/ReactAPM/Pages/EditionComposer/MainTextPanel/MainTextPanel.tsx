@@ -78,6 +78,7 @@ export default function MainTextPanel({
 
   const previousLineNumbering = useRef<MainTextIndexToLineMap | null>(null);
   const [mode, setMode] = useState<MainTextEditMode>('view');
+  const [detectNumberingLabels, setDetectNumberingLabels] = useState(false);
   const [apparatusHighlightSelection, setApparatusHighlightSelection] = useState<ApparatusHighlightSelection>('active');
   const [showApparatusPopovers, setShowApparatusPopovers] = useState(true);
   const [apparatusSelection, setApparatusSelection] = useState<MainTextTokenRange | null>(null);
@@ -203,6 +204,9 @@ export default function MainTextPanel({
       if (newMode !== 'view') {
         onHoverApparatusEntries?.(null);
       }
+      if (newMode === 'text') {
+        setDetectNumberingLabels(false);
+      }
       setMode(newMode);
     }
   };
@@ -212,6 +216,8 @@ export default function MainTextPanel({
                           apparatuses={apparatuses}
                           apparatusHighlightSelection={apparatusHighlightSelection}
                           showApparatusPopovers={showApparatusPopovers}
+                          numberingLabelsEnabled={detectNumberingLabels}
+                          onChangeNumberingLabels={setDetectNumberingLabels}
                           onModeChange={changeMode}
                           apparatusTargetSelection={apparatusTargetSelection}
                           onChangeApparatusTargetSelection={onQuickEdit === undefined && onEditApparatusEntry === undefined ?
@@ -223,6 +229,7 @@ export default function MainTextPanel({
       {mode === 'text' && ctData.type === 'edition' && onCommitTextEdit !== undefined &&
       editionWitnessTokenNormalizer !== undefined ? <MainTextTextEditor
         mainText={mainText} ctData={ctData} editionWitnessTokenNormalizer={editionWitnessTokenNormalizer}
+        detectNumberingLabels={detectNumberingLabels}
         onCommit={async (changes, baseTokens) => {
           const committed = await onCommitTextEdit(changes, baseTokens);
           if (committed) {

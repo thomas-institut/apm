@@ -64,8 +64,6 @@ export default function CtPanel(props: CtPanelProps) {
   });
   const [showNormalizationSettings, setShowNormalizationSettings] = useState(false);
 
-  console.log(`Selected columns`, selectedColumns);
-
   const availableNormalizers = props.normalizerRegister.getRegisteredNormalizers();
   const showNormalizations = props.ctData.automaticNormalizationsApplied.length > 0;
   const textDirection = isRtl(props.ctData.lang) ? 'rtl' : 'ltr';

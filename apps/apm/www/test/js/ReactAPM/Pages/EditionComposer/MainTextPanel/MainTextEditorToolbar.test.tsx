@@ -24,7 +24,8 @@ describe('MainTextEditorToolbar', () => {
 
     for (const [lang, characterButton] of [['la', '.leftDQM-btn'], ['he', '.maqaf-btn']] as const) {
       await act(async () => root.render(<MainTextEditorToolbar lang={lang} formatState={emptyFormatState}
-        onToggleFormat={vi.fn()} onToggleHeading={vi.fn()} onInsertCharacter={vi.fn()}/>));
+                                                               onToggleFormat={vi.fn()} onToggleHeading={vi.fn()}
+                                                               onInsertCharacter={vi.fn()}/>));
       expect(container.querySelector<HTMLButtonElement>('.bold-btn')?.title).toBe('Bold');
       expect(container.querySelector<HTMLButtonElement>('.heading1-btn')?.title).toBe('Heading 1');
       expect(container.querySelector(characterButton)).not.toBeNull();
@@ -41,7 +42,8 @@ describe('MainTextEditorToolbar', () => {
     const formatState = {...emptyFormatState, bold: true, heading: 2};
 
     await act(async () => root.render(<MainTextEditorToolbar lang="la" formatState={formatState}
-      onToggleFormat={vi.fn()} onToggleHeading={vi.fn()} onInsertCharacter={vi.fn()}/>));
+                                                             onToggleFormat={vi.fn()} onToggleHeading={vi.fn()}
+                                                             onInsertCharacter={vi.fn()}/>));
 
     expect(container.querySelector('.bold-btn')?.classList.contains('on')).toBe(true);
     expect(container.querySelector('.heading2-btn')?.classList.contains('on')).toBe(true);
@@ -60,7 +62,9 @@ describe('MainTextEditorToolbar', () => {
     const onInsertCharacter = vi.fn();
 
     await act(async () => root.render(<MainTextEditorToolbar lang="la" formatState={emptyFormatState}
-      onToggleFormat={onToggleFormat} onToggleHeading={onToggleHeading} onInsertCharacter={onInsertCharacter}/>));
+                                                             onToggleFormat={onToggleFormat}
+                                                             onToggleHeading={onToggleHeading}
+                                                             onInsertCharacter={onInsertCharacter}/>));
 
     const boldButton = container.querySelector<HTMLButtonElement>('.bold-btn')!;
     const mouseDown = new MouseEvent('mousedown', {bubbles: true, cancelable: true});
@@ -87,7 +91,8 @@ describe('MainTextEditorToolbar', () => {
     characterDefinition.rtlVersion = 'RTL';
 
     await act(async () => root.render(<MainTextEditorToolbar lang="he" formatState={emptyFormatState}
-      onToggleFormat={vi.fn()} onToggleHeading={vi.fn()} onInsertCharacter={vi.fn()}/>));
+                                                             onToggleFormat={vi.fn()} onToggleHeading={vi.fn()}
+                                                             onInsertCharacter={vi.fn()}/>));
 
     expect(container.querySelector('.rightDQM-btn')?.textContent).toBe('RTL');
 

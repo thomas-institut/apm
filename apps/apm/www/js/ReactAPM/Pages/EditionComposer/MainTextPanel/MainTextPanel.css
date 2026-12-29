@@ -157,7 +157,7 @@
     }
 
     .highlighted-token {
-        background-color:var(--darker-text-highlight-color);
+        background-color: var(--darker-text-highlight-color);
     }
 
     .selected-token {
@@ -219,6 +219,7 @@
     }
 
 }
+
 .main-text-quick-add-popover {
     .main-text-quick-sub-entries {
         border-collapse: collapse;

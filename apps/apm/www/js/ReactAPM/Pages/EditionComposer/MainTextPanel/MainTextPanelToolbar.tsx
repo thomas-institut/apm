@@ -26,12 +26,14 @@ interface MainTextPanelToolbarProps {
   onChangeSmartQM: (enabled: boolean) => void;
 }
 
-export default function MainTextPanelToolbar({mode, canEdit, apparatuses, apparatusHighlightSelection,
+export default function MainTextPanelToolbar({
+                                               mode, canEdit, apparatuses, apparatusHighlightSelection,
                                                showApparatusPopovers, onModeChange, onChangeApparatusHighlightSelection,
                                                onChangeApparatusPopovers, apparatusTargetSelection = 'active',
                                                onChangeApparatusTargetSelection, numberingLabelsEnabled,
                                                onChangeNumberingLabels, isHebrewEdition, smartQMEnabled,
-                                               onChangeSmartQM}: MainTextPanelToolbarProps) {
+                                               onChangeSmartQM
+                                             }: MainTextPanelToolbarProps) {
   const modeToggleSpecs: MultiToggleOptionSpec[] = [
     {key: 'view', label: 'View'},
     {key: 'apparatus', label: 'Apparatus', disabled: !canEdit},
@@ -43,7 +45,8 @@ export default function MainTextPanelToolbar({mode, canEdit, apparatuses, appara
 
     <div className="panel-toolbar-group">
       <span>Mode:</span>
-      <MultiToggle options={modeToggleSpecs} selected={mode} onChange={(option: string) => onModeChange(option as MainTextEditMode)} />
+      <MultiToggle options={modeToggleSpecs} selected={mode}
+                   onChange={(option: string) => onModeChange(option as MainTextEditMode)}/>
     </div>
 
     {mode === 'text' && isHebrewEdition && <div className="panel-toolbar-group main-text-smart-qm-control">
@@ -53,9 +56,10 @@ export default function MainTextPanelToolbar({mode, canEdit, apparatuses, appara
 
     {mode === 'text' && <div className="panel-toolbar-group main-text-numbering-labels-control">
       <span>Auto NL</span>
-      <SwitchToggle isOn={numberingLabelsEnabled} onClick={onChangeNumberingLabels} onTitle={'Click to turn off automatic numbering labels'} offTitle={'Click to turn on automatic numbering labels'}/>
+      <SwitchToggle isOn={numberingLabelsEnabled} onClick={onChangeNumberingLabels}
+                    onTitle={'Click to turn off automatic numbering labels'}
+                    offTitle={'Click to turn on automatic numbering labels'}/>
     </div>}
-
 
 
     {mode === 'view' && <div className="main-text-view-controls">
@@ -83,7 +87,8 @@ export default function MainTextPanelToolbar({mode, canEdit, apparatuses, appara
         </Form.Select>
       </Form.Group>
       <div className='panel-toolbar-group'>
-        <span>Popovers</span><SwitchToggle isOn={showApparatusPopovers} onClick={(state)=>onChangeApparatusPopovers(state)} />
+        <span>Popovers</span><SwitchToggle isOn={showApparatusPopovers}
+                                           onClick={(state) => onChangeApparatusPopovers(state)}/>
       </div>
     </div>}
 

@@ -6,7 +6,7 @@ interface MainTextEditChangesInfoProps {
   changes: MainTextEditChange[];
 }
 
-export function WitnessTokenDisplay({token}: {token: WitnessTokenInterface | null | undefined}) {
+export function WitnessTokenDisplay({token}: { token: WitnessTokenInterface | null | undefined }) {
   if (token === null || token === undefined) {
     return <em>empty</em>;
   }
@@ -29,7 +29,8 @@ function getChangeDescription(change: MainTextEditChange) {
     case 'delete':
       return <><WitnessTokenDisplay token={change.currentToken}/> → <em>empty</em></>;
     case 'add':
-      return <><WitnessTokenDisplay token={change.currentToken}/> <em>add</em> <WitnessTokenDisplay token={change.newToken}/></>;
+      return <><WitnessTokenDisplay token={change.currentToken}/> <em>add</em> <WitnessTokenDisplay
+        token={change.newToken}/></>;
   }
 }
 

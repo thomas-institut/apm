@@ -1,7 +1,12 @@
 import {HtmlRenderer} from '@thomas-inst/fmt-text';
 import {PersonEssentialData} from '@/Api/DataSchema/ApiPeople';
 import {CtData} from '@/CtData/CtData';
-import {CtDataInterface, FullTxItemEditorialNote, FullTxItemInterface, NonTokenItemIndex} from '@/CtData/CtDataInterface';
+import {
+  CtDataInterface,
+  FullTxItemEditorialNote,
+  FullTxItemInterface,
+  NonTokenItemIndex
+} from '@/CtData/CtDataInterface';
 import {Punctuation} from '@/defaults/Punctuation';
 import {genVariantsMatrix} from '@/pages/common/CollationTableUtil';
 import * as CollationTablePopovers from '@/pages/common/CollationTablePopovers';

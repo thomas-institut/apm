@@ -31,6 +31,7 @@
         align-items: center;
         gap: 1em;
     }
+
     .center {
         justify-content: center;
     }
@@ -109,6 +110,7 @@
     .tab-panel-content-item {
         display: none;
         height: 100%;
+
         &.active {
             display: block;
         }

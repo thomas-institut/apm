@@ -69,18 +69,31 @@ const lineNumberingsAreEqual = (first: MainTextIndexToLineMap, second: MainTextI
   return true;
 };
 
-export default function MainTextViewer({mainText, indexMap, className = '', highlightedTokenRange = null,
-                                        selectedTokenRange = null,
-                                        mode = 'view', canSelectTokens = false, clearSelectionSignal = 0, apparatuses = [], sigla = [], siglaGroups, lang,
-                                        activeApparatusIndex = null,
-                                        apparatusHighlightSelection = 'active', showApparatusPopovers = true,
-                                        onHoverApparatusEntries, onSelectionChange,
-                                        onLineNumberingChange}: MainTextViewerProps) {
+export default function MainTextViewer({
+                                         mainText,
+                                         indexMap,
+                                         className = '',
+                                         highlightedTokenRange = null,
+                                         selectedTokenRange = null,
+                                         mode = 'view',
+                                         canSelectTokens = false,
+                                         clearSelectionSignal = 0,
+                                         apparatuses = [],
+                                         sigla = [],
+                                         siglaGroups,
+                                         lang,
+                                         activeApparatusIndex = null,
+                                         apparatusHighlightSelection = 'active',
+                                         showApparatusPopovers = true,
+                                         onHoverApparatusEntries,
+                                         onSelectionChange,
+                                         onLineNumberingChange
+                                       }: MainTextViewerProps) {
   const viewerRef = useRef<HTMLDivElement>(null);
   const previousLineNumbering = useRef<MainTextIndexToLineMap | null>(null);
   const selectionAnchor = useRef<number | null>(null);
   const [dragSelection, setDragSelection] = useState<MainTextTokenRange | null>(null);
-  const [lineLabels, setLineLabels] = useState<Array<{lineNumber: number, top: number}>>([]);
+  const [lineLabels, setLineLabels] = useState<Array<{ lineNumber: number, top: number }>>([]);
   const [lineNumbersByToken, setLineNumbersByToken] = useState<MainTextIndexToLineMap>(new Map());
   let paragraphs = MainText.getParagraphs(mainText);
 
@@ -109,7 +122,7 @@ export default function MainTextViewer({mainText, indexMap, className = '', high
     }
 
     const updateLineNumbering = () => {
-      const tokenPositions: Array<{index: number, top: number}> = [];
+      const tokenPositions: Array<{ index: number, top: number }> = [];
       viewer.querySelectorAll<HTMLSpanElement>(`span[class*="${MTT_ORIG}"]`).forEach((span) => {
         const originalIndexClass = Array.from(span.classList).find(className => className.startsWith(MTT_ORIG));
         if (originalIndexClass === undefined) {
@@ -187,7 +200,7 @@ export default function MainTextViewer({mainText, indexMap, className = '', high
       const isApparatusCovered = originalIndex !== undefined && (apparatusHighlightSelection === 'all'
         ? apparatusEntries.length > 0
         : highlightApparatusIndex !== null && (apparatuses[highlightApparatusIndex]?.entries.some(entry =>
-          originalIndex >= entry.from && originalIndex <= entry.to) ?? false));
+        originalIndex >= entry.from && originalIndex <= entry.to) ?? false));
       const isWhitespace = token.type === EditionMainTextTokenType.GLUE;
       const handleMouseDown = (event: ReactMouseEvent<HTMLSpanElement>) => {
         if (mode !== 'apparatus' || !canSelectTokens) {
@@ -223,12 +236,13 @@ export default function MainTextViewer({mainText, indexMap, className = '', high
           return element;
         }
         return <OverlayTrigger key={key} trigger={['hover', 'focus']} placement="bottom"
-                              overlay={<MainTextApparatusPopover apparatuses={apparatuses}
-                                                                entryReferences={apparatusEntries}
-                                                                sigla={sigla} siglaGroups={siglaGroups} lang={lang} tokenIndex={originalIndex ?? -1}
-                                                                tokenText={token.getPlainText()}
-                                                                lineNumber={originalIndex === undefined ? undefined :
-                                                                  lineNumbersByToken.get(originalIndex)}/>}>{element}</OverlayTrigger>;
+                               overlay={<MainTextApparatusPopover apparatuses={apparatuses}
+                                                                  entryReferences={apparatusEntries}
+                                                                  sigla={sigla} siglaGroups={siglaGroups} lang={lang}
+                                                                  tokenIndex={originalIndex ?? -1}
+                                                                  tokenText={token.getPlainText()}
+                                                                  lineNumber={originalIndex === undefined ? undefined :
+                                                                    lineNumbersByToken.get(originalIndex)}/>}>{element}</OverlayTrigger>;
       };
       switch (token.type) {
         case EditionMainTextTokenType.GLUE:
@@ -243,9 +257,9 @@ export default function MainTextViewer({mainText, indexMap, className = '', high
             glueClasses.push('selected-token');
           }
           return wrapWithPopover(<span className={glueClasses.join(' ')} key={key}
-                                     onMouseDown={handleMouseDown}
-                                     onMouseEnter={handleMouseEnter}
-                                     onMouseLeave={handleMouseLeave}> </span>);
+                                       onMouseDown={handleMouseDown}
+                                       onMouseEnter={handleMouseEnter}
+                                       onMouseLeave={handleMouseLeave}> </span>);
 
         case EditionMainTextTokenType.TEXT:
         case EditionMainTextTokenType.NUMBERING_LABEL:
@@ -266,10 +280,10 @@ export default function MainTextViewer({mainText, indexMap, className = '', high
             tokenClasses.push('selected-token');
           }
           return wrapWithPopover(<span className={tokenClasses.join(' ')} key={key}
-                                     onMouseDown={handleMouseDown}
-                                     onMouseEnter={handleMouseEnter}
-                                     onMouseLeave={handleMouseLeave}><FmtTextRenderer t={token.fmtText}
-                                                                                    key={tokenIndex}/></span>);
+                                       onMouseDown={handleMouseDown}
+                                       onMouseEnter={handleMouseEnter}
+                                       onMouseLeave={handleMouseLeave}><FmtTextRenderer t={token.fmtText}
+                                                                                        key={tokenIndex}/></span>);
 
         default:
           return null;
@@ -284,11 +298,18 @@ export default function MainTextViewer({mainText, indexMap, className = '', high
   };
 
   return <div className={className} ref={viewerRef} onMouseDown={handleViewerMouseDown}
-              onMouseUp={() => { selectionAnchor.current = null; }}
-              onMouseLeave={() => { selectionAnchor.current = null; onHoverApparatusEntries?.(null); }}>
-    {lineLabels.map(({lineNumber, top}) => <span className="main-text-line-number" key={lineNumber} style={{top}}>{lineNumber}</span>)}
+              onMouseUp={() => {
+                selectionAnchor.current = null;
+              }}
+              onMouseLeave={() => {
+                selectionAnchor.current = null;
+                onHoverApparatusEntries?.(null);
+              }}>
+    {lineLabels.map(({lineNumber, top}) => <span className="main-text-line-number" key={lineNumber}
+                                                 style={{top}}>{lineNumber}</span>)}
     {paragraphs.map((paragraph, index) => {
-      return <div className={['paragraph', paragraph.type].join(' ')} key={index}>{getParagraph(paragraph, index)}</div>;
+      return <div className={['paragraph', paragraph.type].join(' ')}
+                  key={index}>{getParagraph(paragraph, index)}</div>;
     })}
   </div>
 

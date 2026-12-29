@@ -42,10 +42,23 @@ interface MainTextQuickAddOverlayProps {
  * Floating toolbar shown next to a main text selection in apparatus mode, with the
  * quick add form and the button for the full entry editor.
  */
-export default function MainTextQuickAddOverlay({anchor, targetApparatusType, lemmaText, lineNumber, sigla, witnessOrder,
-                                                  siglaGroups, lang, targetEntry, onQuickAdd, onEnableExisting,
-                                                  onEditEntry, onFormOpenChange, onToggleSubEntry,
-                                                  onMoveSubEntry}: MainTextQuickAddOverlayProps) {
+export default function MainTextQuickAddOverlay({
+                                                  anchor,
+                                                  targetApparatusType,
+                                                  lemmaText,
+                                                  lineNumber,
+                                                  sigla,
+                                                  witnessOrder,
+                                                  siglaGroups,
+                                                  lang,
+                                                  targetEntry,
+                                                  onQuickAdd,
+                                                  onEnableExisting,
+                                                  onEditEntry,
+                                                  onFormOpenChange,
+                                                  onToggleSubEntry,
+                                                  onMoveSubEntry
+                                                }: MainTextQuickAddOverlayProps) {
   const noTarget = targetApparatusType === null;
   const [error, setError] = useState<string | null>(null);
 
@@ -78,7 +91,8 @@ export default function MainTextQuickAddOverlay({anchor, targetApparatusType, le
             <div className="main-text-apparatus-entry-lemma">
               {targetEntry.preLemma !== '' && <><FmtTextRenderer t={fromCompactFmtText(targetEntry.preLemma)}/>{' '}</>}
               [{entryLemma}]
-              {targetEntry.postLemma !== '' && <>{' '}<FmtTextRenderer t={fromCompactFmtText(targetEntry.postLemma)}/></>}
+              {targetEntry.postLemma !== '' && <>{' '}<FmtTextRenderer
+                t={fromCompactFmtText(targetEntry.postLemma)}/></>}
             </div>}
           <table className="main-text-quick-sub-entries">
             <tbody>
@@ -87,16 +101,19 @@ export default function MainTextQuickAddOverlay({anchor, targetApparatusType, le
                 <Button className="quick-move-backward" aria-label="Move up" title="Move up"
                         disabled={index === 0} onClick={() => run(onMoveSubEntry?.(index, 'backward'))}><ArrowUpShort/></Button>
                 <Button className="quick-move-forward" aria-label="Move down" title="Move down"
-                        disabled={index === lastIndex} onClick={() => run(onMoveSubEntry?.(index, 'forward'))}><ArrowDownShort/></Button>
+                        disabled={index === lastIndex}
+                        onClick={() => run(onMoveSubEntry?.(index, 'forward'))}><ArrowDownShort/></Button>
               </td>
               <td className="quick-sub-entry">
                 <SubEntry subEntry={subEntry} subEntryIndex={index} sigla={sigla} lang={lang}
                           siglaGroups={siglaGroups}/>
               </td>
               <td className="quick-controls">
-                <Button className="quick-toggle" aria-label={subEntry.enabled ? 'Disable sub-entry' : 'Enable sub-entry'}
+                <Button className="quick-toggle"
+                        aria-label={subEntry.enabled ? 'Disable sub-entry' : 'Enable sub-entry'}
                         title={subEntry.enabled ? 'Disable' : 'Enable'}
-                        onClick={() => run(onToggleSubEntry?.(index))}>{subEntry.enabled ? <Eye/> : <EyeSlash/>}</Button>
+                        onClick={() => run(onToggleSubEntry?.(index))}>{subEntry.enabled ? <Eye/> :
+                  <EyeSlash/>}</Button>
               </td>
             </tr>)}
             <tr>
@@ -109,7 +126,8 @@ export default function MainTextQuickAddOverlay({anchor, targetApparatusType, le
           {error !== null && <div className="text-danger quick-edit-error">{error}</div>}
         </div>
         {onEditEntry !== undefined && <div className="quick-add-buttons">
-          <Button size="sm" variant="outline-secondary" disabled={noTarget} title={targetEntry === null ? 'Edit new entry' : 'Edit entry'}
+          <Button size="sm" variant="outline-secondary" disabled={noTarget}
+                  title={targetEntry === null ? 'Edit new entry' : 'Edit entry'}
                   onClick={onEditEntry}>
             <PencilSquare/> {targetEntry === null ? 'Edit New Entry' : 'Edit Entry'}</Button>
         </div>}

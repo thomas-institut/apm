@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import {FloatingPortal, autoUpdate, flip, offset, shift, useFloating} from '@floating-ui/react';
+import {autoUpdate, flip, FloatingPortal, offset, shift, useFloating} from '@floating-ui/react';
 import {CtCellHoverInfo} from './CtTableCellRenderer';
 
 export interface CtTokenPopoverProps {

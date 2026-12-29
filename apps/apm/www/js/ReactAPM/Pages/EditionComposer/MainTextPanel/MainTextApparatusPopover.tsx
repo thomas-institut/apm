@@ -25,7 +25,7 @@ interface MainTextApparatusPopoverProps extends Partial<OverlayInjectedProps> {
 
 interface GroupedApparatusEntries {
   apparatus: Apparatus;
-  entries: Array<{entry: ApparatusEntry, entryIndex: number}>;
+  entries: Array<{ entry: ApparatusEntry, entryIndex: number }>;
 }
 
 const getGroupedEntries = (apparatuses: Apparatus[], references: MainTextApparatusEntryReference[]): GroupedApparatusEntries[] => {
@@ -49,18 +49,23 @@ const getGroupedEntries = (apparatuses: Apparatus[], references: MainTextApparat
 const getLemma = (entry: ApparatusEntry): string =>
   entry.lemmaType === 'custom' ? entry.customLemmaText : entry.mainTextWords.join(' ');
 
-export default function MainTextApparatusPopover({apparatuses, entryReferences, sigla, siglaGroups, lang, tokenIndex,
-                                                  tokenText, lineNumber, ...overlayProps}: MainTextApparatusPopoverProps) {
+export default function MainTextApparatusPopover({
+                                                   apparatuses, entryReferences, sigla, siglaGroups, lang, tokenIndex,
+                                                   tokenText, lineNumber, ...overlayProps
+                                                 }: MainTextApparatusPopoverProps) {
   const groupedEntries = getGroupedEntries(apparatuses, entryReferences);
 
-  return <Popover {...overlayProps} id={`main-text-apparatus-popover-${tokenIndex}`} className="main-text-apparatus-popover">
+  return <Popover {...overlayProps} id={`main-text-apparatus-popover-${tokenIndex}`}
+                  className="main-text-apparatus-popover">
     <Popover.Header as="h3">{lineNumber === undefined ? '' : `Line ${lineNumber}: `}{tokenText}</Popover.Header>
     <Popover.Body>
-      {groupedEntries.map(({apparatus, entries}, apparatusIndex) => <section key={`${apparatus.type}-${apparatusIndex}`}>
+      {groupedEntries.map(({apparatus, entries}, apparatusIndex) => <section
+        key={`${apparatus.type}-${apparatusIndex}`}>
         <h4>{apparatus.type.charAt(0).toUpperCase() + apparatus.type.slice(1)}</h4>
         {entries.map(({entry, entryIndex}) => <div className="main-text-apparatus-entry" key={entryIndex}>
           <div className="main-text-apparatus-entry-lemma">
-            <span className="main-text-apparatus-entry-range">{entry.from === entry.to ? entry.from : `${entry.from}–${entry.to}`}</span>
+            <span
+              className="main-text-apparatus-entry-range">{entry.from === entry.to ? entry.from : `${entry.from}–${entry.to}`}</span>
             {' '}{entry.preLemma !== '' && <><FmtTextRenderer t={fromCompactFmtText(entry.preLemma)}/>{' '}</>}
             [{getLemma(entry)}]
             {entry.postLemma !== '' && <>{' '}<FmtTextRenderer t={fromCompactFmtText(entry.postLemma)}/></>}

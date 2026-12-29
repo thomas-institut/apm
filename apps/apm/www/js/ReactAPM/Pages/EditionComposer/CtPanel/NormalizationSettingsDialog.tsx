@@ -44,11 +44,14 @@ export default function NormalizationSettingsDialog(props: NormalizationSettings
             <Form.Check type="checkbox" id={`ct-normalizer-${name}`} checked={selectedNormalizers.includes(name)}
                         label={metadata.label ?? name}
                         onChange={(event) => toggleNormalizer(name, event.target.checked)}/>
-            {metadata.help !== undefined && <div className="ct-normalizer-help" dangerouslySetInnerHTML={{__html: metadata.help}}/>}
+            {metadata.help !== undefined &&
+              <div className="ct-normalizer-help" dangerouslySetInnerHTML={{__html: metadata.help}}/>}
           </div>;
         })}
       </Form>
-      {selectedNormalizers.length === 0 && <p className="ct-no-normalizers-selected">No normalizations selected; applying will turn normalizations off.</p>}
+      {selectedNormalizers.length === 0 &&
+        <p className="ct-no-normalizers-selected">No normalizations selected; applying will turn normalizations
+          off.</p>}
     </Modal.Body>
     <Modal.Footer>
       <Button variant="secondary" onClick={props.onHide}>Cancel</Button>

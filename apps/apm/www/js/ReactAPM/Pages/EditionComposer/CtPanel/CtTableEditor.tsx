@@ -119,7 +119,7 @@ export function CtTableEditor(props: CtTableEditorProps) {
     tableEditorRef.current = tableEditor;
 
     const handleColumnSelect = (event: Event) => {
-      const {from, to} = (event as CustomEvent<{from: number; to: number}>).detail;
+      const {from, to} = (event as CustomEvent<{ from: number; to: number }>).detail;
       getProps().onColumnSelection([from, to]);
     };
     const handleColumnClear = () => getProps().onColumnSelection(null);

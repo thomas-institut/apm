@@ -10,8 +10,10 @@ interface EditionMainTextEditorWrapperProps {
   onFormatStateChange: (formatState: EditionMainTextEditorFormatState) => void;
 }
 
-export default function EditionMainTextEditorWrapper({initialText, lang, onChange, onEditorReady,
-                                                       onFormatStateChange}: EditionMainTextEditorWrapperProps) {
+export default function EditionMainTextEditorWrapper({
+                                                       initialText, lang, onChange, onEditorReady,
+                                                       onFormatStateChange
+                                                     }: EditionMainTextEditorWrapperProps) {
   const generatedId = useId().replace(/:/g, '');
   const editorId = `edition-main-text-editor-${generatedId}`;
   const onChangeRef = useRef(onChange);

@@ -27,8 +27,10 @@ interface MainTextTextEditorProps {
   onCommit: (changes: MainTextEditChange[], baseTokens: WitnessTokenInterface[]) => Promise<boolean>;
 }
 
-export default function MainTextTextEditor({mainText, ctData, detectNumberingLabels, detectIntraWordQuotationMarks,
-                                              editionWitnessTokenNormalizer, onCommit}: MainTextTextEditorProps) {
+export default function MainTextTextEditor({
+                                             mainText, ctData, detectNumberingLabels, detectIntraWordQuotationMarks,
+                                             editionWitnessTokenNormalizer, onCommit
+                                           }: MainTextTextEditorProps) {
   const [formatState, setFormatState] = useState<EditionMainTextEditorFormatState>({
     bold: false, italic: false, numberingLabel: false, small: false, superscript: false, heading: null
   });
@@ -56,7 +58,14 @@ export default function MainTextTextEditor({mainText, ctData, detectNumberingLab
   const handleEditorReady = useCallback((editor: EditionMainTextEditor | null) => {
     editorRef.current = editor;
     if (editor === null) {
-      setFormatState({bold: false, italic: false, numberingLabel: false, small: false, superscript: false, heading: null});
+      setFormatState({
+        bold: false,
+        italic: false,
+        numberingLabel: false,
+        small: false,
+        superscript: false,
+        heading: null
+      });
     } else {
       setFormatState(editor.getFormatState());
     }
@@ -131,13 +140,12 @@ export default function MainTextTextEditor({mainText, ctData, detectNumberingLab
         return;
       }
       setShowProgress(true);
-      const interval = setInterval(() => {
+      progressIntervalRef.current = setInterval(() => {
         if (!diffEngine.isRunning()) {
           return;
         }
         setProgress({iterations: diffEngine.getIterations(), maxIterations: diffEngine.getMaxIterations()});
       }, 250);
-      progressIntervalRef.current = interval;
     }, 1000);
     return () => {
       clearTimeout(progressDelay);
@@ -190,7 +198,7 @@ export default function MainTextTextEditor({mainText, ctData, detectNumberingLab
   };
 
   return <div className={`main-text-text-editor`}>
-    <MainTextEditorToolbar lang={ctData.lang} formatState={formatState}  useLegacyFormatIcons={false}
+    <MainTextEditorToolbar lang={ctData.lang} formatState={formatState} useLegacyFormatIcons={false}
                            onToggleFormat={format => editorRef.current?.toggleFormat(format)}
                            onToggleHeading={headingNumber => editorRef.current?.toggleHeading(headingNumber)}
                            onInsertCharacter={characterKey => editorRef.current?.insertCharacter(characterKey)}/>

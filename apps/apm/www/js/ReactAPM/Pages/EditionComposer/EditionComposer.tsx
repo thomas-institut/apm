@@ -1,11 +1,17 @@
 import {useParams} from "react-router";
 import './EditionComposer.css';
 import {StatusPage} from "@/ReactAPM/Components/StatusPage/StatusPage";
-import {useContext, useEffect, useMemo, useRef, useState, MouseEvent} from "react";
+import {MouseEvent, useContext, useEffect, useMemo, useRef, useState} from "react";
 import {Button, Spinner} from "react-bootstrap";
 import {Arrow90degLeft, Arrow90degRight, ArrowCounterclockwise, Save} from "react-bootstrap-icons";
 import {AppContext} from "@/ReactAPM/App";
-import {CtDataInterface, CustomApparatusEntryInterface, SiglaGroupInterface, WitnessTokenInterface} from "@/CtData/CtDataInterface";
+import {
+  CtDataInterface,
+  CustomApparatusEntryInterface,
+  CustomApparatusInterface,
+  SiglaGroupInterface,
+  WitnessTokenInterface
+} from "@/CtData/CtDataInterface";
 import {CtVersionInfo} from "@/Api/DataSchema/ApiCollationTable";
 import {panelsFromSpecs, PanelSpec} from "@/ReactAPM/Components/PanelUI/PanelSpec";
 import MainTextPanel from "@/ReactAPM/Pages/EditionComposer/MainTextPanel/MainTextPanel";
@@ -20,7 +26,9 @@ import {CtDataEditionGenerator} from "@/Edition/EditionGenerator/CtDataEditionGe
 import {Edition} from "@/Edition/Edition";
 import {UpdateApparatusEntryAction} from "@/ReactAPM/Pages/EditionComposer/Actions/UpdateApparatusEntryAction";
 import {QuickApparatusEditAction} from "@/ReactAPM/Pages/EditionComposer/Actions/QuickApparatusEditAction";
-import {prepareQuickEdit} from "@/ReactAPM/Pages/EditionComposer/ApparatusPanel/QuickEdit/QuickApparatusEditPreparation";
+import {
+  prepareQuickEdit
+} from "@/ReactAPM/Pages/EditionComposer/ApparatusPanel/QuickEdit/QuickApparatusEditPreparation";
 import {
   QuickApparatusEdit,
   QuickEditOutcome,
@@ -56,7 +64,7 @@ import {ChangeSiglaGroupAction} from "@/ReactAPM/Pages/EditionComposer/Actions/C
 import {DeleteSiglaGroupAction} from "@/ReactAPM/Pages/EditionComposer/Actions/DeleteSiglaGroupAction";
 import {createStandardNormalizerRegister} from "@/normalizers/StandardNormalizers";
 import {EditMainTextAction} from "@/ReactAPM/Pages/EditionComposer/Actions/EditMainTextAction";
-import {MainTextEditChange, applyAutomaticNormalizationsToWitnessToken} from "@/Edition/MainTextEditChanges";
+import {applyAutomaticNormalizationsToWitnessToken, MainTextEditChange} from "@/Edition/MainTextEditChanges";
 import {WitnessToken} from "@/Witness/WitnessToken";
 
 type ComposerStatus = 'start' | 'loading' | 'loadingNewVersion' | 'error' | 'loaded';
@@ -98,9 +106,11 @@ export default function EditionComposer() {
   const [isActionInProgress, setIsActionInProgress] = useState(false);
   const [versionTimeStamp, setVersionTimeStamp] = useState('');
   const [expandedTab, setExpandedTab] = useState<string | null>(null);
-  const [activeTabPanelOne, setActiveTabPanelOne] = useState<string|null>(null);
-  const [activeTabPanelTwo, setActiveTabPanelTwo] = useState<string|null>(null);
-  const [entryEditRequest, setEntryEditRequest] = useState<(EntryEditRequest & { apparatusType: string }) | null>(null);
+  const [activeTabPanelOne, setActiveTabPanelOne] = useState<string | null>(null);
+  const [activeTabPanelTwo, setActiveTabPanelTwo] = useState<string | null>(null);
+  const [entryEditRequest, setEntryEditRequest] = useState<(EntryEditRequest & {
+    apparatusType: string
+  }) | null>(null);
 
   const appContext = useContext(AppContext);
   const normalizerRegister = useMemo(() => createStandardNormalizerRegister(ctData?.lang ?? ''), [ctData?.lang]);
@@ -477,7 +487,7 @@ export default function EditionComposer() {
                               onEditApparatusEntry={editApparatusEntryForRange}
                               highlightedTokenRange={highlightedTokenRange}
                               selectedTokenRange={selectedLemmaRange}
-                              onHoverApparatusEntries={(entries: MainTextApparatusEntryReference[]|null) => setHoveredApparatusEntries(entries ?? [])}
+                              onHoverApparatusEntries={(entries: MainTextApparatusEntryReference[] | null) => setHoveredApparatusEntries(entries ?? [])}
                               onLineNumberingChange={onLineNumberingChange}/>
     },
     {
@@ -488,6 +498,9 @@ export default function EditionComposer() {
       className: 'collation-table-panel',
       tabbable: true,
       content: <CtPanel ctData={ctData} mainText={edition.mainText} canEdit={canEdit}
+                        apparatuses={edition.apparatuses.map((apparatus): CustomApparatusInterface => {
+                          return {type: apparatus.type, entries: []}
+                        })}
                         highlightedTokenRange={selectedLemmaRange}
                         normalizerRegister={normalizerRegister} onAction={runHistoryAction}
                         onEditApparatusEntry={editApparatusEntryForRange}/>
@@ -540,7 +553,7 @@ export default function EditionComposer() {
                                onEntryEditRequestHandled={() => setEntryEditRequest(null)}
                                lang={ctData.lang}
                                hoveredEntryIndices={hoveredApparatusEntries.filter(entry => entry.apparatusIndex === index)
-                                 .map(entry => entry.entryIndex)}
+                               .map(entry => entry.entryIndex)}
                                onHoverRange={setHighlightedTokenRange}
                                selectedLemmaIndex={selectedLemma?.entryIndex ?? null}
                                onSelectLemma={(lemma) => setSelectedApparatusLemmas(previous => ({

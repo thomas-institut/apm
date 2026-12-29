@@ -15,7 +15,9 @@ import {NormalizerRegister} from '@/pages/common/NormalizerRegister.js';
 import {ToLowerCaseNormalizer} from '@/normalizers/TokenNormalizer/ToLowerCaseNormalizer.js';
 import CtPanel from '@/ReactAPM/Pages/EditionComposer/CtPanel/CtPanel.js';
 import {ShiftCtCellsAction} from '@/ReactAPM/Pages/EditionComposer/Actions/ShiftCtCellsAction.js';
-import {ApplyAutomaticNormalizationsAction} from '@/ReactAPM/Pages/EditionComposer/Actions/ApplyAutomaticNormalizationsAction.js';
+import {
+  ApplyAutomaticNormalizationsAction
+} from '@/ReactAPM/Pages/EditionComposer/Actions/ApplyAutomaticNormalizationsAction.js';
 
 // @ts-ignore
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -28,9 +30,17 @@ function createCtData(): CtDataInterface {
   return {
     lang: 'en',
     witnesses: [
-      {witnessType: 'edition', ApmWitnessId: 'edition-1', tokens: [createToken('foo', WitnessTokenClass.EDITION), createToken('bar', WitnessTokenClass.EDITION)]},
+      {
+        witnessType: 'edition',
+        ApmWitnessId: 'edition-1',
+        tokens: [createToken('foo', WitnessTokenClass.EDITION), createToken('bar', WitnessTokenClass.EDITION)]
+      },
       {witnessType: 'source', ApmWitnessId: 'source-1', tokens: []},
-      {witnessType: 'fullTx', ApmWitnessId: 'full-1', tokens: [createToken('foo', WitnessTokenClass.FULL_TX), createToken('bar', WitnessTokenClass.FULL_TX)]}
+      {
+        witnessType: 'fullTx',
+        ApmWitnessId: 'full-1',
+        tokens: [createToken('foo', WitnessTokenClass.FULL_TX), createToken('bar', WitnessTokenClass.FULL_TX)]
+      }
     ],
     editionWitnessIndex: 0,
     witnessTitles: ['Edition', 'Source', 'Full text'],
@@ -62,7 +72,7 @@ describe('CtPanel', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     onAction = vi.fn<(action: StateTransformAction<EditionComposerHistoryState>, name: string) => Promise<boolean>>()
-      .mockResolvedValue(true);
+    .mockResolvedValue(true);
   });
 
   afterEach(async () => {
@@ -74,20 +84,22 @@ describe('CtPanel', () => {
     ctData: CtDataInterface,
     canEdit = true,
     normalizerRegister = new NormalizerRegister(),
-    highlightedTokenRange: {from: number; to: number} | null = null,
-    mainText: Array<{editionWitnessTokenIndex: number}> = []
+    highlightedTokenRange: { from: number; to: number } | null = null,
+    mainText: Array<{ editionWitnessTokenIndex: number }> = []
   ) => {
     await act(async () => {
       root.render(<CtPanel ctData={ctData} mainText={mainText as never} canEdit={canEdit}
+                           apparatuses={ctData.customApparatuses}
                            highlightedTokenRange={highlightedTokenRange}
                            normalizerRegister={normalizerRegister} onAction={onAction}
-                           onEditApparatusEntry={() => {}}/>);
+                           onEditApparatusEntry={() => {
+                           }}/>);
     });
   };
 
   const getModeOption = (label: string): HTMLElement => {
     const option = [...container.querySelectorAll<HTMLElement>('.multi-toggle .mt-option')]
-      .find((element) => element.textContent === label);
+    .find((element) => element.textContent === label);
     if (option === undefined) {
       throw new Error(`Could not find mode option: ${label}`);
     }
@@ -96,9 +108,9 @@ describe('CtPanel', () => {
 
   const getToolbarControlByTitle = (title: string): Element => {
     const titledControl = [...container.querySelectorAll('[title]')]
-      .find((element) => element.getAttribute('title') === title);
+    .find((element) => element.getAttribute('title') === title);
     const iconTitle = [...container.querySelectorAll('svg > title')]
-      .find((element) => element.textContent === title);
+    .find((element) => element.textContent === title);
     const control = titledControl ?? iconTitle?.parentElement;
     if (control === undefined || control === null) {
       throw new Error(`Could not find toolbar control: ${title}`);
@@ -156,7 +168,11 @@ describe('CtPanel', () => {
     {name: 'single-column selection from the right', initialColumns: [2], replacementColumn: 4, adjacentColumn: 3},
     {name: 'multi-column selection from the left', initialColumns: [2, 3], replacementColumn: 0, adjacentColumn: 1},
     {name: 'multi-column selection from the right', initialColumns: [1, 2], replacementColumn: 4, adjacentColumn: 3}
-  ])('starts a new selection after a non-adjacent click ($name)', async ({initialColumns, replacementColumn, adjacentColumn}) => {
+  ])('starts a new selection after a non-adjacent click ($name)', async ({
+                                                                           initialColumns,
+                                                                           replacementColumn,
+                                                                           adjacentColumn
+                                                                         }) => {
     const ctData = createCtData();
     const editionTokens = ctData.witnesses[0].tokens;
     const fullTextTokens = ctData.witnesses[2].tokens;
@@ -171,8 +187,8 @@ describe('CtPanel', () => {
     };
     const expectSelectedColumns = (columns: number[]) => {
       expect([...container.querySelectorAll<HTMLElement>('th.selected')]
-        .map((header) => Number(header.className.match(/te-col-(\d+)/)?.[1]))
-        .sort((left, right) => left - right)).toEqual(columns);
+      .map((header) => Number(header.className.match(/te-col-(\d+)/)?.[1]))
+      .sort((left, right) => left - right)).toEqual(columns);
     };
 
     for (const column of initialColumns) {
@@ -199,9 +215,11 @@ describe('CtPanel', () => {
     for (const active of [false, true]) {
       await act(async () => {
         root.render(<CtPanel ctData={ctData} mainText={mainText as never} canEdit={true} active={active}
+                             apparatuses={ctData.customApparatuses}
                              highlightedTokenRange={{from: 0, to: 1}}
                              normalizerRegister={new NormalizerRegister()} onAction={onAction}
-                             onEditApparatusEntry={() => {}}/>);
+                             onEditApparatusEntry={() => {
+                             }}/>);
       });
     }
 
@@ -338,17 +356,21 @@ describe('CtPanel', () => {
     ];
     await act(async () => {
       root.render(<CtPanel ctData={createCtData()} mainText={mainText as never}
+                           apparatuses={createCtData().customApparatuses}
                            canEdit normalizerRegister={new NormalizerRegister()} onAction={onAction}
                            onEditApparatusEntry={onEditApparatusEntry}/>);
     });
     await act(async () => getModeOption('Group').click());
     const table = container.querySelector('.ct-table-editor');
-    await act(async () => table?.dispatchEvent(new CustomEvent(ColumnSelectEvent, {detail: {from: 0, to: 1}, bubbles: true})));
+    await act(async () => table?.dispatchEvent(new CustomEvent(ColumnSelectEvent, {
+      detail: {from: 0, to: 1},
+      bubbles: true
+    })));
     const dropdownToggle = container.querySelector<HTMLButtonElement>('[aria-label="Add apparatus entry"]');
     expect(dropdownToggle?.disabled).toBe(false);
     await act(async () => dropdownToggle?.click());
     const apparatusItem = [...container.querySelectorAll<HTMLButtonElement>('.dropdown-item')]
-      .find((button) => button.textContent?.trim() === 'criticus');
+    .find((button) => button.textContent?.trim() === 'criticus');
     await act(async () => apparatusItem?.click());
 
     expect(onEditApparatusEntry).toHaveBeenCalledWith(0, {from: 0, to: 1});
@@ -390,7 +412,7 @@ describe('CtPanel', () => {
     expect(normalizerCheckbox?.checked).toBe(true);
     await act(async () => normalizerCheckbox?.click());
     const applyButton = [...document.body.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent?.trim() === 'Apply');
+    .find((button) => button.textContent?.trim() === 'Apply');
     await act(async () => applyButton?.click());
 
     expect(onAction).toHaveBeenCalledTimes(2);

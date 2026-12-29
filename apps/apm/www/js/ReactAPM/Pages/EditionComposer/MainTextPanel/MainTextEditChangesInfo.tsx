@@ -37,14 +37,6 @@ export default function MainTextEditChangesInfo({changes}: MainTextEditChangesIn
   return <div className="main-text-edit-changes-info">
     <p>{changes.length === 1 ? 'There is 1 change:' : `There are ${changes.length} changes:`}</p>
     <details>
-      <summary>Revisions</summary>
-      <ol>
-        {changes.map((change, index) => <li key={`revision-${index}`}>
-          {change.index === -1 ? 'Before first token' : `Token ${change.index + 1}`}: {getChangeDescription(change)}
-        </li>)}
-      </ol>
-    </details>
-    <details>
       <summary>Collation Table Changes</summary>
       <ol>
         {changes.map((change, index) => <li key={`ct-change-${index}`}>

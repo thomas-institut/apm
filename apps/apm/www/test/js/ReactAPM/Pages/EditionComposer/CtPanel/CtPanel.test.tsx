@@ -17,6 +17,7 @@ import CtPanel from '@/ReactAPM/Pages/EditionComposer/CtPanel/CtPanel.js';
 import {ShiftCtCellsAction} from '@/ReactAPM/Pages/EditionComposer/Actions/ShiftCtCellsAction.js';
 import {ApplyAutomaticNormalizationsAction} from '@/ReactAPM/Pages/EditionComposer/Actions/ApplyAutomaticNormalizationsAction.js';
 
+// @ts-ignore
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 function createToken(text: string, tokenClass: string): WitnessTokenInterface {
@@ -84,6 +85,27 @@ describe('CtPanel', () => {
     });
   };
 
+  const getModeOption = (label: string): HTMLElement => {
+    const option = [...container.querySelectorAll<HTMLElement>('.multi-toggle .mt-option')]
+      .find((element) => element.textContent === label);
+    if (option === undefined) {
+      throw new Error(`Could not find mode option: ${label}`);
+    }
+    return option;
+  };
+
+  const getToolbarControlByTitle = (title: string): Element => {
+    const titledControl = [...container.querySelectorAll('[title]')]
+      .find((element) => element.getAttribute('title') === title);
+    const iconTitle = [...container.querySelectorAll('svg > title')]
+      .find((element) => element.textContent === title);
+    const control = titledControl ?? iconTitle?.parentElement;
+    if (control === undefined || control === null) {
+      throw new Error(`Could not find toolbar control: ${title}`);
+    }
+    return control;
+  };
+
   it('highlights the collation columns for the selected main-text range', async () => {
     const mainText = [{editionWitnessTokenIndex: 0}, {editionWitnessTokenIndex: 1}];
     await renderPanel(createCtData(), true, new NormalizerRegister(), {from: 0, to: 1}, mainText);
@@ -126,9 +148,8 @@ describe('CtPanel', () => {
 
   it('dispatches a shift as one history action', async () => {
     await renderPanel(createCtData());
-    const moveButton = [...container.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent === 'Move');
-    await act(async () => moveButton?.click());
+    const moveOption = getModeOption('Move');
+    await act(async () => moveOption.click());
     await act(async () => container.querySelector<HTMLElement>('.move-cell-right-button')?.click());
 
     expect(onAction).toHaveBeenCalledTimes(1);
@@ -139,43 +160,42 @@ describe('CtPanel', () => {
   it('keeps the selected edit mode after actions temporarily disable editing', async () => {
     const ctData = createCtData();
     await renderPanel(ctData);
-    const moveButton = [...container.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent === 'Move');
-    await act(async () => moveButton?.click());
+    const moveOption = getModeOption('Move');
+    await act(async () => moveOption.click());
     await act(async () => container.querySelector<HTMLElement>('.move-cell-right-button')?.click());
 
     await renderPanel(ctData, false);
     await renderPanel(ctData);
 
-    const currentMoveButton = [...container.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent === 'Move');
-    expect(currentMoveButton?.getAttribute('aria-pressed')).toBe('true');
+    const currentMoveOption = getModeOption('Move');
+    expect(currentMoveOption.classList.contains('mt-selected')).toBe(true);
     expect(container.querySelector('.move-cell-right-button')).not.toBeNull();
 
-    const groupButton = [...container.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent === 'Group');
-    await act(async () => groupButton?.click());
+    const groupOption = getModeOption('Group');
+    await act(async () => groupOption.click());
     await act(async () => container.querySelector<HTMLElement>('.link-button-0')?.click());
 
     await renderPanel(ctData, false);
     await renderPanel(ctData);
 
-    const currentGroupButton = [...container.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent === 'Group');
-    expect(currentGroupButton?.getAttribute('aria-pressed')).toBe('true');
+    const currentGroupOption = getModeOption('Group');
+    expect(currentGroupOption.classList.contains('mt-selected')).toBe(true);
     expect(container.querySelector('.link-button-0')).not.toBeNull();
   });
 
   it('disables edit modes and does not dispatch edits when editing is unavailable', async () => {
     await renderPanel(createCtData(), false);
-    const moveButton = [...container.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent === 'Move');
-    const groupButton = [...container.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent === 'Group');
+    const moveOption = getModeOption('Move');
+    const groupOption = getModeOption('Group');
 
-    expect(moveButton?.disabled).toBe(true);
-    expect(groupButton?.disabled).toBe(true);
+    expect(moveOption.classList.contains('mt-disabled')).toBe(true);
+    expect(groupOption.classList.contains('mt-disabled')).toBe(true);
+    await act(async () => moveOption.click());
+    await act(async () => groupOption.click());
+
+    expect(getModeOption('Search').classList.contains('mt-selected')).toBe(true);
     expect(container.querySelector('.move-cell-right-button')).toBeNull();
+    expect(container.querySelector('.link-button-0')).toBeNull();
     expect(onAction).not.toHaveBeenCalled();
   });
 
@@ -252,6 +272,7 @@ describe('CtPanel', () => {
                            canEdit normalizerRegister={new NormalizerRegister()} onAction={onAction}
                            onEditApparatusEntry={onEditApparatusEntry}/>);
     });
+    await act(async () => getModeOption('Group').click());
     const table = container.querySelector('.ct-table-editor');
     await act(async () => table?.dispatchEvent(new CustomEvent(ColumnSelectEvent, {detail: {from: 0, to: 1}, bubbles: true})));
     const dropdownToggle = container.querySelector<HTMLButtonElement>('[aria-label="Add apparatus entry"]');
@@ -271,8 +292,8 @@ describe('CtPanel', () => {
     await act(async () => editionCell?.dispatchEvent(new MouseEvent('mouseover', {bubbles: true})));
 
     expect(document.body.querySelector('.ct-token-popover')?.textContent).toContain('foo');
-    const popoversToggle = container.querySelector<HTMLInputElement>('.ct-toolbar-toggle input');
-    await act(async () => popoversToggle?.click());
+    const popoversToggle = getToolbarControlByTitle('Turn off popovers');
+    await act(async () => popoversToggle.dispatchEvent(new MouseEvent('click', {bubbles: true})));
     expect(document.body.querySelector('.ct-token-popover')).toBeNull();
   });
 
@@ -285,8 +306,8 @@ describe('CtPanel', () => {
     const ctData = createCtData();
     await renderPanel(ctData, true, normalizerRegister);
 
-    const normalizationsToggle = container.querySelector<HTMLInputElement>('.ct-normalization-controls input');
-    await act(async () => normalizationsToggle?.click());
+    const normalizationsToggle = getToolbarControlByTitle('Turn on normalizations');
+    await act(async () => normalizationsToggle.dispatchEvent(new MouseEvent('click', {bubbles: true})));
     expect(onAction).toHaveBeenCalledTimes(1);
     expect(onAction.mock.calls[0][0]).toBeInstanceOf(ApplyAutomaticNormalizationsAction);
     expect(onAction.mock.calls[0][1]).toBe('Apply automatic normalizations');
@@ -294,8 +315,8 @@ describe('CtPanel', () => {
     const activeCtData = structuredClone(ctData);
     activeCtData.automaticNormalizationsApplied = ['lower'];
     await renderPanel(activeCtData, true, normalizerRegister);
-    const settingsButton = container.querySelector<HTMLButtonElement>('[aria-label="Normalization settings"]');
-    await act(async () => settingsButton?.click());
+    const settingsButton = getToolbarControlByTitle('Normalization settings');
+    await act(async () => settingsButton.dispatchEvent(new MouseEvent('click', {bubbles: true})));
     const normalizerCheckbox = document.body.querySelector<HTMLInputElement>('#ct-normalizer-lower');
     expect(normalizerCheckbox?.checked).toBe(true);
     await act(async () => normalizerCheckbox?.click());

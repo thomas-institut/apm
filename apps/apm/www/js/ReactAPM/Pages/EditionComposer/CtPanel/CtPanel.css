@@ -7,7 +7,7 @@
     --edit-mode-one-color: #b1e5f3;
     --edit-mode-two-color: #b8eab2;
     --edit-mode-three-color: #e5d9d1;
-    --edit-mode-one-border:  4px solid var(--edit-mode-one-color);
+    --edit-mode-one-border: 4px solid var(--edit-mode-one-color);
     --edit-mode-two-border: 4px solid var(--edit-mode-two-color);
     --edit-mode-three-border: 4px solid var(--edit-mode-three-color);
 }
@@ -21,93 +21,109 @@
 }
 
 .ct-panel-toolbar {
-  align-items: center;
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  padding: 0.3rem;
-  overflow: visible;
+    align-items: center;
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding: 0.3rem;
+    overflow: visible;
+    justify-content: space-between;
 }
 
 .ct-panel-toolbar .panel-toolbar-group {
-  align-items: center;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.2rem;
+    align-items: center;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.2rem;
 }
 
 .ct-panel-toolbar .ct-toolbar-toggle {
-  align-items: center;
-  display: inline-flex;
-  gap: 0.3rem;
-  margin: 0;
-  white-space: nowrap;
+    align-items: center;
+    display: inline-flex;
+    gap: 0.3rem;
+    margin: 0;
+    white-space: nowrap;
 }
 
 .ct-panel-toolbar button {
     border: none;
 }
 
-.ct-panel-toolbar .ct-toolbar-toggle input {
-  margin: 0;
+.panel-toolbar-group.ct-toolbar-characters {
+    gap: 0;
+    padding: 0;
+    margin: 0;
+
+    .btn-sm {
+        padding: 0.25rem;
+    }
 }
 
-.ct-panel-toolbar .ct-export-csv {
-  align-items: center;
-  display: inline-flex;
-  gap: 0.25rem;
-  padding: 0.25rem 0.4rem;
+.ct-panel-toolbar .ct-toolbar-toggle input {
+    margin: 0;
+}
+
+.ct-panel-toolbar.ct-export-csv {
+    align-items: center;
+    display: inline-flex;
+    gap: 0.25rem;
+
+
+}
+a.ct-export-csv, a.ct-export-csv:hover, a.ct-export-csv:visited {
+    color: inherit;
+    text-decoration: none;
 }
 
 .ct-table-editor {
-  min-height: 0;
-  overflow: auto;
+    min-height: 0;
+    overflow: auto;
 }
 
 .ct-table-editor th.highlight {
-  background-color: #f6f669;
-  color: black;
+    background-color: #f6f669;
+    color: black;
 }
 
 .ct-table-editor td.search-match {
-  background-color: rgba(255, 215, 0, 0.3);
+    background-color: rgba(255, 215, 0, 0.3);
 }
 
 .ct-table-editor td.search-match.selected {
-  background-color: rgba(255, 165, 0, 0.45);
-  outline: 2px solid rgba(210, 120, 0, 0.8);
-  outline-offset: -2px;
+    background-color: rgba(255, 165, 0, 0.45);
+    outline: 2px solid rgba(210, 120, 0, 0.8);
+    outline-offset: -2px;
 }
 
 .ct-token-popover {
-  background: #fff;
-  border: 1px solid rgba(0, 0, 0, 0.2);
-  border-radius: 0.25rem;
-  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2);
-  max-height: 24rem;
-  max-width: 32rem;
-  overflow: auto;
-  padding: 0.6rem;
-  z-index: 1070;
+    background: #fff;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 0.25rem;
+    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2);
+    max-height: 24rem;
+    max-width: 32rem;
+    overflow: auto;
+    padding: 0.6rem;
+    z-index: 1070;
 }
 
 .ct-normalization-option {
-  margin-bottom: 0.8rem;
+    margin-bottom: 0.8rem;
 }
 
 .ct-normalizer-help {
-  color: #666;
-  font-size: 0.9em;
-  margin-left: 1.6rem;
+    color: #666;
+    font-size: 0.9em;
+    margin-left: 1.6rem;
 }
 
 
+textarea {
+    width: 100%;
+    height: 5em;
+}
 
- textarea {
-        width: 100%;
-        height: 5em;
-    }
 div.texttitle {
     font-weight: 600;
     text-align: center;
@@ -119,6 +135,7 @@ div.texttitle {
 .cancelindent {
     margin-left: 0;
 }
+
 table.collationtable {
     margin-bottom: 20px;
 }
@@ -140,7 +157,7 @@ table.collationtable a {
     color: #333333;
 }
 
- table.collationtable a:hover {
+table.collationtable a:hover {
     text-decoration: none;
 }
 
@@ -185,10 +202,11 @@ div.ctdiv {
 table.collationtable {
     border-collapse: collapse;
 }
+
 table.collationtable td {
     padding: 0 5px;
     border: solid 1px silver
- }
+}
 
 td.witness {
     font-weight: 600;
@@ -238,6 +256,7 @@ td.variant-4 {
 .textualitem {
 
 }
+
 .abbr {
     color: chocolate;
 }
@@ -245,6 +264,7 @@ td.variant-4 {
 .gliph {
     color: fuchsia;
 }
+
 .rubric {
     color: blue;
     font-weight: bold;
@@ -255,7 +275,7 @@ td.variant-4 {
 }
 
 .sic {
-   color: #ad9c87;
+    color: #ad9c87;
 }
 
 .unclear {
@@ -292,6 +312,7 @@ td.offline {
 .note {
     color: red;
 }
+
 .noteicon {
     color: red;
     font-size: var(--default-font-size)
@@ -331,13 +352,14 @@ td.offline {
 }
 
 ul.siglalist {
-     list-style-type: none;
+    list-style-type: none;
 }
 
 .popovertext-ar {
     font-size: 1.5em;
     direction: rtl;
 }
+
 .popovertext-he {
     font-size: 1.2em;
     direction: rtl;
@@ -363,6 +385,7 @@ ul.siglalist {
     font-size: 1.2em;
     /*direction: rtl;*/
 }
+
 .popoverheading.popover-he {
     font-size: 1.2em;
     /*direction: rtl;*/
@@ -449,6 +472,7 @@ td.te-row-title-edition {
 div.ltrtext td.te-row-title {
     border-left: var(--cell-border)
 }
+
 div.rtltext td.te-row-title {
     border-right: var(--cell-border)
 }
@@ -461,6 +485,7 @@ div.ltrtext td.group-none {
 div.ltrtext td.group-next {
     border-right: var(--cell-grouped-border);
 }
+
 #collationtablediv {
     /*overflow-y: scroll;*/
     /*height: 800px;*/
@@ -470,9 +495,11 @@ div.ltrtext td.group-next {
 div.ltrtext td.te-table-first-col {
     border-left: var(--cell-border)
 }
+
 div.ltrtext td.te-table-first-col.group-previous {
     border-left: var(--cell-grouped-border)
 }
+
 div.ltrtext td.te-table-first-col.group-both {
     border-left: var(--cell-grouped-border)
 }
@@ -516,30 +543,25 @@ div.rtltext td.te-table-first-col.group-both {
 }
 
 /* Edit mode borders */
-div#collationtablediv.ltrtext.table-edit-mode-move
-{
+div#collationtablediv.ltrtext.table-edit-mode-move {
     border-left: var(--edit-mode-one-border);
     padding-left: 1rem;
 }
 
-div#collationtablediv.ltrtext.table-edit-mode-group
-{
+div#collationtablediv.ltrtext.table-edit-mode-group {
     border-left: var(--edit-mode-two-border);
     padding-left: 1rem;
 }
-div#collationtablediv.rtltext.table-edit-mode-move
-{
+
+div#collationtablediv.rtltext.table-edit-mode-move {
     border-right: var(--edit-mode-one-border);
     padding-right: 1rem;
 }
 
-div#collationtablediv.rtltext.table-edit-mode-group
- {
+div#collationtablediv.rtltext.table-edit-mode-group {
     border-right: var(--edit-mode-two-border);
     padding-right: 1rem;
 }
-
-
 
 
 .table-edit-mode .te-table th {
@@ -566,6 +588,7 @@ div#collationtablediv.rtltext.table-edit-mode-group
 .ctPopover .item-info {
     margin-bottom: 1em;
 }
+
 .ctPopover .item-text {
     font-size: 1.2em;
     text-decoration: underline grey dotted;

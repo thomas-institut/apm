@@ -81,7 +81,7 @@ export default function CtPanel(props: CtPanelProps) {
     return findCollationTableSearchMatches(rows, query);
   }, [props.ctData, props.normalizerRegister, searchQuery]);
   const deletableColumnCount = CtData.getDeletableColumns(props.ctData).length;
-  const toolbarCharacters = Object.values(toolbarCharactersDefinition[props.ctData.lang] ?? {});
+
   const peopleIdsKey = [...new Set(getPeopleMentionedInCtData(props.ctData))].join(',');
   const highlightedColumnRange = useMemo<[number, number] | null>(() => {
     const range = props.highlightedTokenRange;
@@ -222,6 +222,8 @@ export default function CtPanel(props: CtPanelProps) {
   const editMode = !props.canEdit || mode === 'search'
     ? EditModeOff
     : mode === 'move' ? EditModeMove : EditModeGroup;
+
+  const toolbarCharacters = editMode === 'move' ? Object.values(toolbarCharactersDefinition[props.ctData.lang] ?? {}) : [];
   const compactCountText = deletableColumnCount === 1
     ? 'There is one empty column. Do you want to delete it?'
     : `There are ${deletableColumnCount} empty columns. Do you want to delete them?`;
@@ -237,7 +239,7 @@ export default function CtPanel(props: CtPanelProps) {
                     deletableColumnCount={deletableColumnCount}
                     apparatuses={props.ctData.customApparatuses}
                     hasColumnSelection={selectedColumns !== null}
-                    showAddApparatusEntry={props.ctData.type === 'edition' && props.ctData.customApparatuses.length > 0}
+                    showAddApparatusEntry={props.ctData.type === 'edition' && editMode === 'group' && props.ctData.customApparatuses.length > 0}
                     onModeChange={handleModeChange}
                     onSearchQueryChange={setSearchQuery}
                     onNavigateSearch={handleSearchNavigation}

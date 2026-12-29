@@ -37,9 +37,11 @@ export interface ApparatusEntryViewProps {
  * One apparatus entry: lemma and sub-entries, with the quick editing controls.
  * It is memoized: it only re-renders if the entry object or one of the flags change.
  */
-function ApparatusEntryViewComponent({entry, entryIndex, isFirstInRange, isSelected, isHovered, sigla, witnessOrder,
+function ApparatusEntryViewComponent({
+                                       entry, entryIndex, isFirstInRange, isSelected, isHovered, sigla, witnessOrder,
                                        siglaGroups, lang, canQuickEdit, onHoverRange, onClickLemma, onEditLemma,
-                                       onQuickEdit, onQuickFormOpenChange}: ApparatusEntryViewProps) {
+                                       onQuickEdit, onQuickFormOpenChange
+                                     }: ApparatusEntryViewProps) {
   const [error, setError] = useState<string | null>(null);
 
   const lemmaText = entry.mainTextWords.join(' ');
@@ -83,10 +85,10 @@ function ApparatusEntryViewComponent({entry, entryIndex, isFirstInRange, isSelec
   const editEntryButton = showControls && onEditLemma !== undefined ? (
     <Button className="quick-edit-entry" aria-label="Edit apparatus entry"
             title="Edit apparatus entry" onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              onEditLemma(entryIndex);
-            }}><Pencil/></Button>
+      event.preventDefault();
+      event.stopPropagation();
+      onEditLemma(entryIndex);
+    }}><Pencil/></Button>
   ) : null;
 
   return <Fragment>
@@ -117,8 +119,9 @@ function ApparatusEntryViewComponent({entry, entryIndex, isFirstInRange, isSelec
                                                  subEntryIndex: index,
                                                  direction
                                                })}>
-          <SubEntry subEntry={subEntry} subEntryIndex={index} sigla={sigla} lang={lang} siglaGroups={siglaGroups}/>
-        </SubEntryQuickControls> : <SubEntry subEntry={subEntry} subEntryIndex={index} sigla={sigla} lang={lang} siglaGroups={siglaGroups}/>}
+            <SubEntry subEntry={subEntry} subEntryIndex={index} sigla={sigla} lang={lang} siglaGroups={siglaGroups}/>
+          </SubEntryQuickControls> :
+          <SubEntry subEntry={subEntry} subEntryIndex={index} sigla={sigla} lang={lang} siglaGroups={siglaGroups}/>}
         {showControls && index === lastIndex && <>
           <QuickSubEntryPopover triggerContent={<PlusLg/>}
                                 triggerClassName="quick-add-sub-entry"
@@ -134,14 +137,15 @@ function ApparatusEntryViewComponent({entry, entryIndex, isFirstInRange, isSelec
       </span>)
     }
       {showControls && entry.subEntries.length === 0 && <QuickSubEntryPopover triggerContent={<PlusLg/>}
-                                                                                triggerClassName="quick-add-sub-entry"
-                                                                                triggerLabel="Add sub-entry"
-                                                                                sigla={sigla} witnessOrder={witnessOrder}
-                                                                                siglaGroups={siglaGroups} lemma={lemmaText}
-                                                                                targetEntry={entry}
-                                                                                lang={lang} onQuickAdd={addSubEntry}
-                                                                                onOpenChange={(isOpen) => onQuickFormOpenChange?.(entryIndex, isOpen)}
-                                                                                onEnableExisting={enableExistingSubEntry}/>}
+                                                                              triggerClassName="quick-add-sub-entry"
+                                                                              triggerLabel="Add sub-entry"
+                                                                              sigla={sigla} witnessOrder={witnessOrder}
+                                                                              siglaGroups={siglaGroups}
+                                                                              lemma={lemmaText}
+                                                                              targetEntry={entry}
+                                                                              lang={lang} onQuickAdd={addSubEntry}
+                                                                              onOpenChange={(isOpen) => onQuickFormOpenChange?.(entryIndex, isOpen)}
+                                                                              onEnableExisting={enableExistingSubEntry}/>}
       {entry.subEntries.length === 0 && editEntryButton}
       {error !== null && <span className="quick-edit-error text-danger">{error}</span>}
     </span>

@@ -143,4 +143,40 @@ describe('ApparatusPanel entry edit request', () => {
     await act(async () => root.unmount());
     container.remove();
   });
+
+  it('displays one-based CT columns mapped from main-text indices', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const apparatus = new Apparatus();
+    const entry = new ApparatusEntry();
+    entry.from = 1;
+    entry.to = 1;
+    entry.mainTextWords = ['second'];
+    const rangeEntry = new ApparatusEntry();
+    rangeEntry.from = 0;
+    rangeEntry.to = 1;
+    rangeEntry.mainTextWords = ['first', 'second'];
+    apparatus.entries.push(entry, rangeEntry);
+    const ctData: CtDataInterface = {
+      lang: 'la', witnesses: [], editionWitnessIndex: 0, witnessTitles: ['Edition'], witnessOrder: [0],
+      sigla: ['E'], siglaGroups: [], chunkId: 'chunk-1', tableId: 1, customApparatuses: [], schemaVersion: '1.5',
+      type: 'edition', title: 'Test edition', collationMatrix: [[0, 2]], groupedColumns: [],
+      automaticNormalizationsApplied: [], excludeFromAutoCriticalApparatus: [], includeInAutoMarginalFoliation: [],
+      archived: false
+    };
+    const mainText = [
+      new MainTextToken().setText('first', 0),
+      new MainTextToken().setText('second', 2)
+    ];
+
+    await act(async () => root.render(<ApparatusPanel apparatus={apparatus} lineNumberMap={null} lang="la"
+                                                     sigla={['E']} siglaGroups={[]} ctData={ctData}
+                                                     mainText={mainText} onHoverRange={() => undefined}
+                                                     selectedLemmaIndex={null} onSelectLemma={() => undefined}/>));
+
+    expect([...container.querySelectorAll('.range-text')].map((element) => element.textContent)).toEqual(['2', '1-2']);
+    await act(async () => root.unmount());
+    container.remove();
+  });
 });

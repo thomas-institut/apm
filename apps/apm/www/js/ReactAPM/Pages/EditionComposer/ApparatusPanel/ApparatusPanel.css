@@ -1,6 +1,4 @@
 
-
-
 .apparatus-panel {
     height: 100%;
     overflow: auto;
@@ -77,11 +75,12 @@
         color: var(--dimmed-apparatus-text-color);
     }
 }
+
 .apparatus-panel {
     .sub-entry-wrapper {
         position: relative;
         display: inline-block;
-        padding:0 0.5em;
+        padding: 0 0.5em;
     }
 
     .sub-entries.selected-entry {

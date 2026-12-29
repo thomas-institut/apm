@@ -8,10 +8,13 @@ import './ApparatusPanel.css';
 import {ApparatusViewer, SelectedApparatusLemma} from "@/ReactAPM/Pages/EditionComposer/ApparatusPanel/ApparatusViewer";
 import Panel from "@/ReactAPM/Components/PanelUI/Panel";
 import Toolbar from "@/ReactAPM/Components/PanelUI/Toolbar";
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import SwitchToggle from "@/ReactAPM/Components/NiceToggle/SwitchToggle";
 import PanelContent from "@/ReactAPM/Components/PanelUI/PanelContent";
 import {CtDataInterface, CustomApparatusEntryInterface} from "@/CtData/CtDataInterface";
+import {
+  getEditionWitnessIndexToCtIndexMap
+} from "@/ReactAPM/Pages/EditionComposer/MainTextPanel/EditionWitnessIndexToCtIndexMap";
 import {MainTextToken} from "@/Edition/MainTextToken";
 import {SiglaGroup} from "@/Edition/SiglaGroup";
 import {ApparatusEntry} from "@/Edition/ApparatusEntry";
@@ -28,8 +31,7 @@ import {
   QuickEditOutcome,
   QuickEntryOperation
 } from "@/ReactAPM/Pages/EditionComposer/ApparatusPanel/QuickEdit/QuickApparatusEditUtil";
-import ApparatusEntryEditor
-  from "@/ReactAPM/Pages/EditionComposer/ApparatusPanel/EntryEditor/ApparatusEntryEditor";
+import ApparatusEntryEditor from "@/ReactAPM/Pages/EditionComposer/ApparatusPanel/EntryEditor/ApparatusEntryEditor";
 
 
 /**
@@ -72,12 +74,30 @@ interface EditedEntryInfo {
 }
 
 export function ApparatusPanel({
-                                 apparatus, lineNumberMap, sigla, siglaGroups, lang, ctData, mainText, canEdit = false,
-                                 onHoverRange, selectedLemmaIndex, onSelectLemma, hoveredEntryIndices = [], onUpdateEntry,
-                                 onQuickEdit, entryEditRequest = null, onEntryEditRequestHandled
+                                 apparatus,
+                                 lineNumberMap,
+                                 sigla,
+                                 siglaGroups,
+                                 lang,
+                                 ctData,
+                                 mainText,
+                                 canEdit = false,
+                                 onHoverRange,
+                                 selectedLemmaIndex,
+                                 onSelectLemma,
+                                 hoveredEntryIndices = [],
+                                 onUpdateEntry,
+                                 onQuickEdit,
+                                 entryEditRequest = null,
+                                 onEntryEditRequestHandled
                                }: ApparatusPanelProps) {
   const [useLineNumbers, setUseLineNumbers] = useState(true);
   const [editedEntryInfo, setEditedEntryInfo] = useState<EditedEntryInfo | null>(null);
+  const mainTextToCtIndex = useMemo(() => {
+    const ewi2CtIdxMap = getEditionWitnessIndexToCtIndexMap(ctData, mainText.map(token => token.editionWitnessTokenIndex));
+    return mainText.map((token) => ewi2CtIdxMap[token.editionWitnessTokenIndex] ?? -1)
+    .map(v => v === -1 ? -1 : v + 1);
+  }, [ctData, mainText]);
   const onQuickEditRef = useRef(onQuickEdit);
   onQuickEditRef.current = onQuickEdit;
 
@@ -149,11 +169,14 @@ export function ApparatusPanel({
       <div/>
       <div/>
       <div className={'toolbar-group right'}>
-        <span>Show line numbers: </span><SwitchToggle isOn={useLineNumbers} onClick={(state) => setUseLineNumbers(state)}/>
+        <span>Show line numbers: </span><SwitchToggle isOn={useLineNumbers}
+                                                      onClick={(state) => setUseLineNumbers(state)}/>
       </div>
     </Toolbar>
     <PanelContent>
-      <ApparatusViewer className={viewerClasses.join(' ')} apparatus={apparatus} lineNumberMap={lineNumberMap}
+      <ApparatusViewer className={viewerClasses.join(' ')} apparatus={apparatus}
+                       mainTextToCtIndexMap={mainTextToCtIndex}
+                       lineNumberMap={lineNumberMap}
                        useLineNumbers={useLineNumbers} sigla={sigla} onHoverRange={onHoverRange}
                        witnessOrder={ctData.witnessOrder} siglaGroups={siglaGroups} lang={lang} canEdit={canEdit}
                        onQuickEdit={onQuickEdit === undefined ? undefined : quickEdit}

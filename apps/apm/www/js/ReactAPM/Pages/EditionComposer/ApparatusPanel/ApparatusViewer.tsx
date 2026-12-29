@@ -15,6 +15,7 @@ import {
 
 interface ApparatusViewerProps {
   apparatus: Apparatus;
+  mainTextToCtIndexMap: number[];
   lineNumberMap: MainTextIndexToLineMap | null;
   useLineNumbers: boolean;
   className?: string;
@@ -39,7 +40,7 @@ const NO_SIGLA_GROUPS: SiglaGroup[] = [];
 interface EntryRange {
   from: number;
   to: number;
-  entries: Array<{entry: ApparatusEntry, entryIndex: number}>;
+  entries: Array<{ entry: ApparatusEntry, entryIndex: number }>;
 }
 
 export interface SelectedApparatusLemma {
@@ -47,18 +48,24 @@ export interface SelectedApparatusLemma {
   range: MainTextTokenRange;
 }
 
-export function ApparatusViewer({apparatus, lineNumberMap, useLineNumbers, className, sigla, witnessOrder,
-                                 siglaGroups = NO_SIGLA_GROUPS, lang = '', canEdit = false, onQuickEdit,
-                                 onHoverRange, selectedLemmaIndex, editingEntryIndex = null,
-                                 hoveredEntryIndices = [], onSelectLemma,
-                                 onEditLemma}: ApparatusViewerProps) {
+export function ApparatusViewer({
+                                  apparatus, mainTextToCtIndexMap, lineNumberMap, useLineNumbers, className, sigla, witnessOrder,
+                                  siglaGroups = NO_SIGLA_GROUPS, lang = '', canEdit = false, onQuickEdit,
+                                  onHoverRange, selectedLemmaIndex, editingEntryIndex = null,
+                                  hoveredEntryIndices = [], onSelectLemma,
+                                  onEditLemma
+                                }: ApparatusViewerProps) {
   // index of the entry whose quick add form is open: while it is open, the selection must not change
   const [quickFormEntryIndex, setQuickFormEntryIndex] = useState<number | null>(null);
   // the callbacks are kept in a ref so that the entry views receive stable functions and can be memoized
-  const callbacks = useRef({onHoverRange, onSelectLemma, onEditLemma, onQuickEdit, editingEntryIndex, selectedLemmaIndex,
-    quickFormEntryIndex});
-  callbacks.current = {onHoverRange, onSelectLemma, onEditLemma, onQuickEdit, editingEntryIndex, selectedLemmaIndex,
-    quickFormEntryIndex};
+  const callbacks = useRef({
+    onHoverRange, onSelectLemma, onEditLemma, onQuickEdit, editingEntryIndex, selectedLemmaIndex,
+    quickFormEntryIndex
+  });
+  callbacks.current = {
+    onHoverRange, onSelectLemma, onEditLemma, onQuickEdit, editingEntryIndex, selectedLemmaIndex,
+    quickFormEntryIndex
+  };
   const stableQuickFormOpenChange = useCallback((entryIndex: number, isOpen: boolean) => {
     setQuickFormEntryIndex((current) => isOpen ? entryIndex : (current === entryIndex ? null : current));
   }, []);
@@ -85,8 +92,11 @@ export function ApparatusViewer({apparatus, lineNumberMap, useLineNumbers, class
     const usingLineNumbers = lineNumberMap !== null && useLineNumbers;
     const rangeIndices = new Map<string, number>();
     apparatus.entries.forEach((entry, entryIndex) => {
-      const entryFrom = (usingLineNumbers ? lineNumberMap!.get(entry.from) : entry.from) ?? entry.from;
-      const entryTo = (usingLineNumbers ? lineNumberMap!.get(entry.to) : entry.to) ?? entry.to;
+      // console.log(`entryIndex: ${entryIndex}, from: ${entry.from}, to: ${entry.to}, CT columns: ${indexMap[entry.from]}, ${indexMap[entry.to]}`)
+      const columnFrom = mainTextToCtIndexMap[entry.from] ?? entry.from;
+      const columnTo = mainTextToCtIndexMap[entry.to] ?? entry.to;
+      const entryFrom = (usingLineNumbers ? lineNumberMap!.get(entry.from) : undefined) ?? columnFrom;
+      const entryTo = (usingLineNumbers ? lineNumberMap!.get(entry.to) : undefined) ?? columnTo;
       const rangeKey = `${entryFrom}-${entryTo}`;
       const rangeIndex = rangeIndices.get(rangeKey);
       if (rangeIndex === undefined) {
@@ -97,7 +107,7 @@ export function ApparatusViewer({apparatus, lineNumberMap, useLineNumbers, class
       }
     });
     return ranges;
-  }, [apparatus, lineNumberMap, useLineNumbers]);
+  }, [apparatus, mainTextToCtIndexMap, lineNumberMap, useLineNumbers]);
 
   const effectiveWitnessOrder = useMemo(() => witnessOrder ?? sigla.map((_s, index) => index), [witnessOrder, sigla]);
 
@@ -113,7 +123,7 @@ export function ApparatusViewer({apparatus, lineNumberMap, useLineNumbers, class
 
   return <div className={className} onClick={(event) => {
     if (editingEntryIndex === null && quickFormEntryIndex === null &&
-        (!(event.target instanceof Element) || !event.target.closest('.lemma'))) {
+      (!(event.target instanceof Element) || !event.target.closest('.lemma'))) {
       onSelectLemma(null);
     }
   }}>

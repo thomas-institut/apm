@@ -54,7 +54,7 @@ function change(el: Element, value: string) {
 
 describe('ApparatusViewer quick edit controls', () => {
   const baseProps = {
-    lineNumberMap: null, useLineNumbers: false, sigla: ['A', 'B'], onHoverRange: () => undefined,
+    mainTextToCtIndexMap: [1, 2, 3], lineNumberMap: null, useLineNumbers: false, sigla: ['A', 'B'], onHoverRange: () => undefined,
     selectedLemmaIndex: 0, onSelectLemma: () => undefined
   };
 

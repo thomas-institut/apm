@@ -1416,6 +1416,10 @@ export class TableEditor<T> {
 
   private handleColumnHeaderClick(col: number, _ev: Event) {
     if (this.selectedColumnsStart !== -1) {
+      if (col < this.selectedColumnsStart - 1 || col > this.selectedColumnsEnd + 1) {
+        this.selectColumnRange(col, col);
+        return;
+      }
       if (this.selectedColumnsStart === this.selectedColumnsEnd) {
         if (col === this.selectedColumnsStart) {
           this.clearColumnSelection();

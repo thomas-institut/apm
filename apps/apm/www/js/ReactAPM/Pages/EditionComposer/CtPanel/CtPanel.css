@@ -81,6 +81,12 @@ a.ct-export-csv, a.ct-export-csv:hover, a.ct-export-csv:visited {
     overflow: auto;
 }
 
+.ct-table-editor th.selected {
+    background-color: #cdf6bd;
+    color: black;
+    font-weight: bold;
+}
+
 .ct-table-editor th.highlight {
     background-color: #f6f669;
     color: black;

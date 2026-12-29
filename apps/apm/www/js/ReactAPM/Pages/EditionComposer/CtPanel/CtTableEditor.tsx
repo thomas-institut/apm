@@ -26,6 +26,7 @@ export interface CtTableEditorProps {
   showWitnessTitles: boolean;
   showNormalizations: boolean;
   highlightedColumnRange: [number, number] | null;
+  selectedColumns: [number, number] | null;
   active?: boolean;
   searchMatches: CollationTableSearchMatch[];
   selectedSearchMatch: number;
@@ -70,6 +71,9 @@ export function CtTableEditor(props: CtTableEditorProps) {
         applyColumnHighlights(tableEditor, container, getProps().highlightedColumnRange, getProps().ctData, false);
       }
     };
+    const redrawSelectedColumns = () => {
+      applySelectedColumns(container, getProps().selectedColumns, getProps().ctData);
+    };
     let tableEditor: TableEditor<number>;
     tableEditor = new TableEditor<number>({
       id,
@@ -109,6 +113,7 @@ export function CtTableEditor(props: CtTableEditorProps) {
       onTableDrawnEventHandler: () => {
         redrawSearchHighlights();
         redrawColumnHighlights();
+        redrawSelectedColumns();
       }
     });
     tableEditorRef.current = tableEditor;
@@ -209,6 +214,13 @@ export function CtTableEditor(props: CtTableEditorProps) {
     }
   }, [props.active, props.ctData, props.highlightedColumnRange?.[0], props.highlightedColumnRange?.[1]]);
 
+  useEffect(() => {
+    const container = containerRef.current;
+    if (container !== null) {
+      applySelectedColumns(container, props.selectedColumns, props.ctData);
+    }
+  }, [props.ctData, props.selectedColumns?.[0], props.selectedColumns?.[1]]);
+
   const directionClass = isRtl(props.ctData.lang) ? 'rtltext' : 'ltrtext';
   return <div id={id} ref={containerRef} className={`ct-table-editor ${directionClass}`}></div>;
 }
@@ -287,9 +299,35 @@ function applyColumnHighlights(
   if (scrollIntoView) {
     const firstHeader = container.querySelector<HTMLElement>(`th.te-col-${firstColumn}`);
     if (firstHeader !== null) {
-      const block = 'center';
-      // const block = firstHeader.closest('.te-windowed-container') === null ? 'start' : 'center';
       firstHeader.scrollIntoView?.({behavior: 'smooth', block: 'center', inline: 'nearest'});
     }
+  }
+}
+
+function applySelectedColumns(
+  container: HTMLElement,
+  selectedColumns: [number, number] | null,
+  ctData: CtDataInterface
+): void {
+  container.querySelectorAll('th.selected').forEach((header) => header.classList.remove('selected'));
+  if (selectedColumns === null) {
+    return;
+  }
+
+  const maxColumn = (ctData.collationMatrix[0]?.length ?? 0) - 1;
+  const [rangeStart, rangeEnd] = selectedColumns;
+  if (!Number.isInteger(rangeStart) || !Number.isInteger(rangeEnd) || maxColumn < 0) {
+    return;
+  }
+  const firstColumn = Math.min(rangeStart, rangeEnd);
+  if (firstColumn < 0 || firstColumn > maxColumn) {
+    return;
+  }
+  const lastColumn = Math.min(maxColumn, Math.max(rangeStart, rangeEnd));
+
+  for (let column = firstColumn; column <= lastColumn; column++) {
+    container.querySelectorAll<HTMLElement>(`th.te-col-${column}`).forEach((header) => {
+      header.classList.add('selected');
+    });
   }
 }

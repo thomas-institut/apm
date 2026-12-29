@@ -73,7 +73,7 @@ export default function CtPanelToolbar(props: CtPanelToolbarProps) {
     {props.showAddApparatusEntry && <Dropdown className="panel-toolbar-item ct-add-entry-dropdown">
       <Dropdown.Toggle size="sm" variant="outline-secondary" disabled={!props.hasColumnSelection}
                        title="Add apparatus entry" aria-label="Add apparatus entry">
-        <i className="fas fa-plus"/> Apparatus entry
+        <span>{props.hasColumnSelection ? 'Add App Entry' : 'No cols selected'}</span>
       </Dropdown.Toggle>
       <Dropdown.Menu>
         {props.apparatuses.map((apparatus, index) => <Dropdown.Item as="button" key={`${apparatus.type}-${index}`}

@@ -8,7 +8,7 @@ import {fromString} from '@thomas-inst/fmt-text';
 import {CtDataInterface, WitnessTokenInterface} from '@/CtData/CtDataInterface.js';
 import {EditionComposerHistoryState} from '@/ReactAPM/Pages/EditionComposer/EditionComposer.js';
 import {StateTransformAction} from '@/ReactAPM/ToolBox/StateHistory/StateHistory.js';
-import {ColumnSelectEvent} from '@/pages/common/TableEditor/TableEditor.js';
+import {ColumnClearSelectionEvent, ColumnSelectEvent} from '@/pages/common/TableEditor/TableEditor.js';
 import * as WitnessTokenClass from '@/Witness/WitnessTokenClass.js';
 import * as WitnessTokenType from '@/Witness/WitnessTokenType.js';
 import {NormalizerRegister} from '@/pages/common/NormalizerRegister.js';
@@ -122,6 +122,75 @@ describe('CtPanel', () => {
     await renderPanel(ctData, true, new NormalizerRegister(), null, mainText);
 
     expect(container.querySelectorAll('th.highlight')).toHaveLength(0);
+  });
+
+  it('marks selected column headers and updates them when the selection changes or the table redraws', async () => {
+    const ctData = createCtData();
+    await renderPanel(ctData);
+    await act(async () => getModeOption('Group').click());
+    const table = container.querySelector('.ct-table-editor');
+
+    await act(async () => table?.dispatchEvent(new CustomEvent(ColumnSelectEvent, {
+      detail: {from: 0, to: 1},
+      bubbles: true
+    })));
+    expect(container.querySelectorAll('th.selected')).toHaveLength(2);
+
+    await act(async () => table?.dispatchEvent(new CustomEvent(ColumnSelectEvent, {
+      detail: {from: 1, to: 1},
+      bubbles: true
+    })));
+    expect(container.querySelectorAll('th.selected')).toHaveLength(1);
+    expect(container.querySelector('th.te-col-1')?.classList.contains('selected')).toBe(true);
+
+    await renderPanel({...ctData});
+    expect(container.querySelectorAll('th.selected')).toHaveLength(1);
+    expect(container.querySelector('th.te-col-1')?.classList.contains('selected')).toBe(true);
+
+    await act(async () => table?.dispatchEvent(new CustomEvent(ColumnClearSelectionEvent, {bubbles: true})));
+    expect(container.querySelectorAll('th.selected')).toHaveLength(0);
+  });
+
+  it.each([
+    {name: 'single-column selection from the left', initialColumns: [2], replacementColumn: 0, adjacentColumn: 1},
+    {name: 'single-column selection from the right', initialColumns: [2], replacementColumn: 4, adjacentColumn: 3},
+    {name: 'multi-column selection from the left', initialColumns: [2, 3], replacementColumn: 0, adjacentColumn: 1},
+    {name: 'multi-column selection from the right', initialColumns: [1, 2], replacementColumn: 4, adjacentColumn: 3}
+  ])('starts a new selection after a non-adjacent click ($name)', async ({initialColumns, replacementColumn, adjacentColumn}) => {
+    const ctData = createCtData();
+    const editionTokens = ctData.witnesses[0].tokens;
+    const fullTextTokens = ctData.witnesses[2].tokens;
+    ctData.witnesses[0].tokens = [...editionTokens, ...[2, 3, 4].map((index) => createToken(`edition-${index}`, WitnessTokenClass.EDITION))];
+    ctData.witnesses[2].tokens = [...fullTextTokens, ...[2, 3, 4].map((index) => createToken(`full-${index}`, WitnessTokenClass.FULL_TX))];
+    ctData.collationMatrix = [[0, 1, 2, 3, 4], [-1, -1, -1, -1, -1], [0, 1, 2, 3, 4]];
+    await renderPanel(ctData);
+    await act(async () => getModeOption('Group').click());
+
+    const clickColumn = async (column: number) => {
+      await act(async () => container.querySelector<HTMLElement>(`th.te-col-${column}`)?.click());
+    };
+    const expectSelectedColumns = (columns: number[]) => {
+      expect([...container.querySelectorAll<HTMLElement>('th.selected')]
+        .map((header) => Number(header.className.match(/te-col-(\d+)/)?.[1]))
+        .sort((left, right) => left - right)).toEqual(columns);
+    };
+
+    for (const column of initialColumns) {
+      await clickColumn(column);
+    }
+    expectSelectedColumns(initialColumns);
+
+    await clickColumn(replacementColumn);
+    expectSelectedColumns([replacementColumn]);
+
+    await clickColumn(adjacentColumn);
+    expectSelectedColumns([Math.min(replacementColumn, adjacentColumn), Math.max(replacementColumn, adjacentColumn)]);
+
+    await clickColumn(adjacentColumn);
+    expectSelectedColumns([replacementColumn]);
+
+    await clickColumn(replacementColumn);
+    expectSelectedColumns([]);
   });
 
   it('keeps the collation column highlight when the panel becomes active', async () => {

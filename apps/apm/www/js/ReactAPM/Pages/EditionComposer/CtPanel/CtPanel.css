@@ -27,6 +27,7 @@
   flex-wrap: wrap;
   gap: 0.35rem;
   padding: 0.3rem;
+  overflow: visible;
 }
 
 .ct-panel-toolbar .panel-toolbar-group {

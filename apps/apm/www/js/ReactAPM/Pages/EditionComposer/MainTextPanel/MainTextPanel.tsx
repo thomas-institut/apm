@@ -79,6 +79,7 @@ export default function MainTextPanel({
   const previousLineNumbering = useRef<MainTextIndexToLineMap | null>(null);
   const [mode, setMode] = useState<MainTextEditMode>('view');
   const [detectNumberingLabels, setDetectNumberingLabels] = useState(false);
+  const [detectIntraWordQuotationMarks, setDetectIntraWordQuotationMarks] = useState(false);
   const [apparatusHighlightSelection, setApparatusHighlightSelection] = useState<ApparatusHighlightSelection>('active');
   const [showApparatusPopovers, setShowApparatusPopovers] = useState(true);
   const [apparatusSelection, setApparatusSelection] = useState<MainTextTokenRange | null>(null);
@@ -206,6 +207,7 @@ export default function MainTextPanel({
       }
       if (newMode === 'text') {
         setDetectNumberingLabels(false);
+        setDetectIntraWordQuotationMarks(ctData.lang === 'he');
       }
       setMode(newMode);
     }
@@ -217,7 +219,10 @@ export default function MainTextPanel({
                           apparatusHighlightSelection={apparatusHighlightSelection}
                           showApparatusPopovers={showApparatusPopovers}
                           numberingLabelsEnabled={detectNumberingLabels}
+                          isHebrewEdition={ctData.lang === 'he'}
+                          smartQMEnabled={detectIntraWordQuotationMarks}
                           onChangeNumberingLabels={setDetectNumberingLabels}
+                          onChangeSmartQM={setDetectIntraWordQuotationMarks}
                           onModeChange={changeMode}
                           apparatusTargetSelection={apparatusTargetSelection}
                           onChangeApparatusTargetSelection={onQuickEdit === undefined && onEditApparatusEntry === undefined ?
@@ -230,6 +235,7 @@ export default function MainTextPanel({
       editionWitnessTokenNormalizer !== undefined ? <MainTextTextEditor
         mainText={mainText} ctData={ctData} editionWitnessTokenNormalizer={editionWitnessTokenNormalizer}
         detectNumberingLabels={detectNumberingLabels}
+        detectIntraWordQuotationMarks={detectIntraWordQuotationMarks}
         onCommit={async (changes, baseTokens) => {
           const committed = await onCommitTextEdit(changes, baseTokens);
           if (committed) {

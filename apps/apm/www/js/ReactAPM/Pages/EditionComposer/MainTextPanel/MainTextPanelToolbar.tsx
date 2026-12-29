@@ -15,19 +15,23 @@ interface MainTextPanelToolbarProps {
   apparatusHighlightSelection: ApparatusHighlightSelection;
   showApparatusPopovers: boolean;
   numberingLabelsEnabled: boolean;
+  isHebrewEdition: boolean;
+  smartQMEnabled: boolean;
   apparatusTargetSelection?: ApparatusTargetSelection;
   onChangeApparatusTargetSelection?: (selection: ApparatusTargetSelection) => void;
   onModeChange: (mode: MainTextEditMode) => void;
   onChangeApparatusHighlightSelection: (selection: ApparatusHighlightSelection) => void;
   onChangeApparatusPopovers: (show: boolean) => void;
   onChangeNumberingLabels: (enabled: boolean) => void;
+  onChangeSmartQM: (enabled: boolean) => void;
 }
 
 export default function MainTextPanelToolbar({mode, canEdit, apparatuses, apparatusHighlightSelection,
                                                showApparatusPopovers, onModeChange, onChangeApparatusHighlightSelection,
                                                onChangeApparatusPopovers, apparatusTargetSelection = 'active',
                                                onChangeApparatusTargetSelection, numberingLabelsEnabled,
-                                               onChangeNumberingLabels}: MainTextPanelToolbarProps) {
+                                               onChangeNumberingLabels, isHebrewEdition, smartQMEnabled,
+                                               onChangeSmartQM}: MainTextPanelToolbarProps) {
   const modeToggleSpecs: MultiToggleOptionSpec[] = [
     {key: 'view', label: 'View'},
     {key: 'apparatus', label: 'Apparatus', disabled: !canEdit},
@@ -42,10 +46,17 @@ export default function MainTextPanelToolbar({mode, canEdit, apparatuses, appara
       <MultiToggle options={modeToggleSpecs} selected={mode} onChange={(option: string) => onModeChange(option as MainTextEditMode)} />
     </div>
 
+    {mode === 'text' && isHebrewEdition && <div className="panel-toolbar-group main-text-smart-qm-control">
+      <span>Smart QM</span>
+      <SwitchToggle isOn={smartQMEnabled} onClick={onChangeSmartQM}/>
+    </div>}
+
     {mode === 'text' && <div className="panel-toolbar-group main-text-numbering-labels-control">
       <span>Auto NL</span>
       <SwitchToggle isOn={numberingLabelsEnabled} onClick={onChangeNumberingLabels} onTitle={'Click to turn off automatic numbering labels'} offTitle={'Click to turn on automatic numbering labels'}/>
     </div>}
+
+
 
     {mode === 'view' && <div className="main-text-view-controls">
       <Form.Group className="main-text-apparatus-highlight-control" controlId="main-text-apparatus-highlights">

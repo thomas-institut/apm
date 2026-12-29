@@ -41,7 +41,14 @@ vi.mock('@/ReactAPM/Pages/EditionComposer/MainTextPanel/EditionMainTextEditorWra
             setText('[1] edited');
             onChange(fromString('[1] edited'));
           }
-        }, 'Edit numbering text')
+        }, 'Edit numbering text'),
+        React.createElement('button', {
+          className: 'mock-change-smart-qm-text', type: 'button',
+          onClick: () => {
+            setText('ה”ספר edited');
+            onChange(fromString('ה”ספר edited'));
+          }
+        }, 'Edit Smart QM text')
       );
     }
   };
@@ -63,6 +70,14 @@ function getNumberingLabelsToggle(container: HTMLElement): HTMLElement {
   const toggle = container.querySelector<HTMLElement>('.main-text-numbering-labels-control .nice-toggle');
   if (toggle === null) {
     throw new Error('Could not find Numbering Labels toggle');
+  }
+  return toggle;
+}
+
+function getSmartQMToggle(container: HTMLElement): HTMLElement {
+  const toggle = container.querySelector<HTMLElement>('.main-text-smart-qm-control .nice-toggle');
+  if (toggle === null) {
+    throw new Error('Could not find Smart QM toggle');
   }
   return toggle;
 }
@@ -139,7 +154,8 @@ describe('MainTextPanel', () => {
 
     expect(container.querySelector('.main-text-numbering-labels-control')).toBeNull();
     await act(async () => getModeOption(container, 'Text').click());
-    expect(container.querySelector('.main-text-text-editor-controls')?.textContent).not.toContain('Auto NL');
+    expect(container.querySelector('.main-text-text-editor-controls')).toBeNull();
+    expect(container.querySelector('.main-text-smart-qm-control')).toBeNull();
     expect(getNumberingLabelsToggle(container).classList.contains('off')).toBe(true);
     await act(async () => container.querySelector<HTMLButtonElement>('.mock-change-numbering-text')!.click());
     expect(container.querySelector<HTMLTextAreaElement>('.mock-edition-main-text-editor')!.value).toBe('[1] edited');
@@ -167,6 +183,63 @@ describe('MainTextPanel', () => {
 
     await act(async () => getModeOption(container, 'Text').click());
     expect(getNumberingLabelsToggle(container).classList.contains('off')).toBe(true);
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it('controls intra-word quotation-mark detection from the Hebrew text toolbar', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const mainText = new MainTextToken().setText('ה”ספר', 0);
+    const baseToken = {tokenClass: 'edition', tokenType: WitnessTokenType.WORD, text: 'ה”ספר'};
+    const ctData = {
+      type: 'edition', lang: 'he', editionWitnessIndex: 0,
+      witnesses: [{witnessType: 'edition', tokens: [baseToken]}],
+      collationMatrix: [[0]], groupedColumns: [], customApparatuses: [],
+      automaticNormalizationsApplied: [], witnessOrder: [0], sigla: ['E'], siglaGroups: []
+    } as unknown as CtDataInterface;
+    let committedTokenTypes: string[] = [];
+    let committedTexts: Array<string | undefined> = [];
+    const onCommitTextEdit = vi.fn(async (changes: MainTextEditChange[]) => {
+      committedTokenTypes = changes.flatMap(change => change.newToken === undefined ? [] : [change.newToken.tokenType]);
+      committedTexts = changes.flatMap(change => change.newToken === undefined ? [] : [change.newToken.text]);
+      return true;
+    });
+
+    await act(async () => root.render(<MainTextPanel mainText={[mainText]} ctData={ctData}
+      apparatuses={[]} activeApparatusIndex={null} sigla={['E']} canEdit highlightedTokenRange={null}
+      onCommitTextEdit={onCommitTextEdit} editionWitnessTokenNormalizer={token => token}/>));
+
+    expect(container.querySelector('.main-text-smart-qm-control')).toBeNull();
+    await act(async () => getModeOption(container, 'Apparatus').click());
+    expect(container.querySelector('.main-text-smart-qm-control')).toBeNull();
+    await act(async () => getModeOption(container, 'Text').click());
+    expect(getSmartQMToggle(container).classList.contains('off')).toBe(false);
+    expect(container.querySelector('.main-text-smart-qm-control')?.textContent).toContain('Smart QM');
+    expect(container.querySelector('.main-text-text-editor-controls')).toBeNull();
+
+    await act(async () => container.querySelector<HTMLButtonElement>('.mock-change-smart-qm-text')!.click());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 650)));
+    const enabledChanges = container.querySelector('.main-text-edit-changes-info')?.textContent;
+    expect(container.querySelector<HTMLTextAreaElement>('.mock-edition-main-text-editor')!.value).toBe('ה”ספר edited');
+
+    await act(async () => getSmartQMToggle(container).click());
+    expect(getSmartQMToggle(container).classList.contains('off')).toBe(true);
+    await act(async () => new Promise(resolve => setTimeout(resolve, 650)));
+    const disabledChanges = container.querySelector('.main-text-edit-changes-info')?.textContent;
+    expect(disabledChanges).not.toBe(enabledChanges);
+    expect(container.querySelector<HTMLTextAreaElement>('.mock-edition-main-text-editor')!.value).toBe('ה”ספר edited');
+
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent === 'Commit')!.click());
+    expect(onCommitTextEdit).toHaveBeenCalledTimes(1);
+    expect(committedTokenTypes).toContain(WitnessTokenType.PUNCTUATION);
+    expect(committedTexts).toContain('edited');
+
+    await act(async () => getModeOption(container, 'Text').click());
+    expect(getSmartQMToggle(container).classList.contains('off')).toBe(false);
 
     await act(async () => root.unmount());
     container.remove();

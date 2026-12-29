@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {Button, Form, Spinner} from 'react-bootstrap';
+import {Button, Spinner} from 'react-bootstrap';
 import {FmtText} from '@thomas-inst/fmt-text';
 import {CtDataInterface, WitnessTokenInterface} from '@/CtData/CtDataInterface';
 import {MainTextToken} from '@/Edition/MainTextToken';
@@ -22,12 +22,13 @@ interface MainTextTextEditorProps {
   mainText: MainTextToken[];
   ctData: CtDataInterface;
   detectNumberingLabels: boolean;
+  detectIntraWordQuotationMarks: boolean;
   editionWitnessTokenNormalizer: (token: WitnessToken) => WitnessToken;
   onCommit: (changes: MainTextEditChange[], baseTokens: WitnessTokenInterface[]) => Promise<boolean>;
 }
 
-export default function MainTextTextEditor({mainText, ctData, detectNumberingLabels, editionWitnessTokenNormalizer,
-                                              onCommit}: MainTextTextEditorProps) {
+export default function MainTextTextEditor({mainText, ctData, detectNumberingLabels, detectIntraWordQuotationMarks,
+                                              editionWitnessTokenNormalizer, onCommit}: MainTextTextEditorProps) {
   const [formatState, setFormatState] = useState<EditionMainTextEditorFormatState>({
     bold: false, italic: false, numberingLabel: false, small: false, superscript: false, heading: null
   });
@@ -35,7 +36,6 @@ export default function MainTextTextEditor({mainText, ctData, detectNumberingLab
   const [baseTokens] = useState(() => deepCopy(ctData.witnesses[ctData.editionWitnessIndex]?.tokens ?? []));
   const [initialFmtText] = useState(() => convertMainTextToFmtText(mainText));
   const [editorKey, setEditorKey] = useState(0);
-  const [detectIntraWordQuotationMarks, setDetectIntraWordQuotationMarks] = useState(ctData.lang === 'he');
   const [changes, setChanges] = useState<MainTextEditChange[] | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [showProgress, setShowProgress] = useState(false);
@@ -110,12 +110,14 @@ export default function MainTextTextEditor({mainText, ctData, detectNumberingLab
   }, [calculateChanges, diffEngine]);
 
   useEffect(() => {
-    const changed = detectNumberingLabelsRef.current !== detectNumberingLabels;
+    const changed = detectNumberingLabelsRef.current !== detectNumberingLabels ||
+      detectIntraWordQuotationMarksRef.current !== detectIntraWordQuotationMarks;
     detectNumberingLabelsRef.current = detectNumberingLabels;
+    detectIntraWordQuotationMarksRef.current = detectIntraWordQuotationMarks;
     if (changed) {
       scheduleCalculation(latestFmtTextRef.current);
     }
-  }, [detectNumberingLabels, scheduleCalculation]);
+  }, [detectNumberingLabels, detectIntraWordQuotationMarks, scheduleCalculation]);
 
   const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -188,14 +190,6 @@ export default function MainTextTextEditor({mainText, ctData, detectNumberingLab
   };
 
   return <div className={`main-text-text-editor`}>
-    <div className="main-text-text-editor-controls">
-      {ctData.lang === 'he' && <Form.Check type="switch" id="main-text-smart-quotation-marks" label="Smart QM"
-                                           checked={detectIntraWordQuotationMarks} onChange={(event) => {
-                                             detectIntraWordQuotationMarksRef.current = event.currentTarget.checked;
-                                             setDetectIntraWordQuotationMarks(event.currentTarget.checked);
-                                             scheduleCalculation(latestFmtTextRef.current);
-                                           }}/>}
-    </div>
     <MainTextEditorToolbar lang={ctData.lang} formatState={formatState}  useLegacyFormatIcons={false}
                            onToggleFormat={format => editorRef.current?.toggleFormat(format)}
                            onToggleHeading={headingNumber => editorRef.current?.toggleHeading(headingNumber)}

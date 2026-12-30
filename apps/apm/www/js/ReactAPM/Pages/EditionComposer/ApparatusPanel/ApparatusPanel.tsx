@@ -169,8 +169,9 @@ export function ApparatusPanel({
       <div/>
       <div/>
       <div className={'toolbar-group right'}>
-        <span>Show line numbers: </span><SwitchToggle isOn={useLineNumbers}
-                                                      onClick={(state) => setUseLineNumbers(state)}/>
+        <span>Show line numbers</span><SwitchToggle isOn={useLineNumbers} onTitle={'Click to show CT column numbers'}
+                                                    offTitle={'Click to show main text panel line numbers'}
+                                                    onClick={(state) => setUseLineNumbers(state)}/>
       </div>
     </Toolbar>
     <PanelContent>

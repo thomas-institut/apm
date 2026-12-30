@@ -3,7 +3,7 @@ import Inline from 'quill/blots/inline';
 
 const blotClassName = 'blot-numbering-label';
 
-const debug = true;
+const debug = false;
 
 class NumberingLabel extends Inline {
   static create(value: any) {

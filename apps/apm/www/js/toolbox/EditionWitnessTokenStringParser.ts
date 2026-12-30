@@ -105,11 +105,11 @@ export class EditionWitnessTokenStringParser {
       return [];
     }
     let word = chars.join('');
-    let methodDebug = false;
+    // let methodDebug = false;
 
     if (Punctuation.stringIsAllPunctuation(word, lang)) {
       // all punctuation
-      console.log(`Word '${word}' is all punctuation`);
+      // console.log(`Word '${word}' is all punctuation`);
       // add one token per punctuation mark
       let punctuationTokens = [];
       for (let i = 0; i < word.length; i++) {
@@ -131,7 +131,7 @@ export class EditionWitnessTokenStringParser {
     }
     if (Punctuation.stringHasPunctuation(word, lang)) {
       // a mix of punctuation and non-punctuation
-      methodDebug && console.log(`Word '${word}' is a mix of punctuation a non-punctuation`);
+      // methodDebug && console.log(`Word '${word}' is a mix of punctuation a non-punctuation`);
       return this.parseStringWithPunctuation(word, lang);
     } else {
       // no punctuation at all

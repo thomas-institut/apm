@@ -226,6 +226,15 @@
     }
 
 
+    .numbering-label, .blot-numbering-label {
+        color: #000000;
+        background-color: #faf4e5;
+        font-family: sans-serif;
+        border-radius: 0.25em;
+        padding: 0.25em;
+    }
+
+
 }
 
 @keyframes mce-composer-bug-flash {

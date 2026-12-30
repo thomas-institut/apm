@@ -179,10 +179,6 @@
         font-size: 14pt;
     }
 
-    .numbering-label, .blot-numbering-label {
-        color: blue;
-        background-color: #f6f6f6;
-    }
 
     .paragraph.normal {
         text-indent: 2em;

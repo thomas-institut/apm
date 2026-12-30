@@ -473,7 +473,18 @@ export class ApmApiClient {
 
   }
 
-  async getRealDocId(docId: number): Promise<number> {
+
+  /**
+   * Returns the entity id for a given docId.
+   *
+   * This takes care of legacy docIds, which were based on database ids. Current docIds are entity ids.
+   * @param docId
+   */
+  async getEntityIdForDocId(docId: number): Promise<number> {
+    if (docId > 10000) {
+      // no need to convert, this is already an entity id
+      return docId;
+    }
     let cacheKey = `docId-${docId}`;
     let realDocId = this.caches.local.retrieve(cacheKey);
     if (realDocId === null) {
@@ -482,7 +493,6 @@ export class ApmApiClient {
       this.caches.local.store(cacheKey, realDocId);
     }
     return realDocId;
-
   }
 
   /**

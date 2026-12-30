@@ -66,6 +66,7 @@ import {createStandardNormalizerRegister} from "@/normalizers/StandardNormalizer
 import {EditMainTextAction} from "@/ReactAPM/Pages/EditionComposer/Actions/EditMainTextAction";
 import {applyAutomaticNormalizationsToWitnessToken, MainTextEditChange} from "@/Edition/MainTextEditChanges";
 import {WitnessToken} from "@/Witness/WitnessToken";
+import * as WitnessType from '@/Witness/WitnessType';
 
 type ComposerStatus = 'start' | 'loading' | 'loadingNewVersion' | 'error' | 'loaded';
 
@@ -81,6 +82,12 @@ const getMessageFromThrownError = (error: unknown): string => {
 
 export interface EditionComposerHistoryState {
   ctData: CtDataInterface;
+}
+
+export interface WitnessUpdateStatus {
+  witnessIndex: number;
+  isUpToDate: boolean;
+  lastVersionTimeStamp: string;
 }
 
 
@@ -111,6 +118,11 @@ export default function EditionComposer() {
   const [entryEditRequest, setEntryEditRequest] = useState<(EntryEditRequest & {
     apparatusType: string
   }) | null>(null);
+  const [orderedWitnesses, setOrderedWitnesses] = useState<EditionWitnessData[] | null>(null);
+  const [witnessUpdates, setWitnessUpdates] = useState<WitnessUpdateStatus[] | null>(null);
+  const [witnessUpdatesCount, setWitnessUpdatesCount] = useState<number | null>(null);
+  const [lastCheckForWitnessUpdates, setLastCheckForWitnessUpdates] = useState<number | null>(null);
+  const [checkingWitnessUpdates, setCheckingWitnessUpdates] = useState<boolean>(false);
 
   const appContext = useContext(AppContext);
   const normalizerRegister = useMemo(() => createStandardNormalizerRegister(ctData?.lang ?? ''), [ctData?.lang]);
@@ -202,6 +214,7 @@ export default function EditionComposer() {
         setIsLatestVersion(result.isLatestVersion);
         setVersionTimeStamp(result.timeStamp);
         setComposerStatus('loaded');
+        setWitnessUpdatesCount( x => (x ?? 0) + 1);
       } catch (error) {
         console.warn(`Error cleaning CT data for edition ${id}:`, error);
         // @ts-ignore
@@ -218,6 +231,89 @@ export default function EditionComposer() {
       isCurrentRequest = false;
     };
   }, [id, version, appContext.apiClient]);
+
+  useEffect(() => {
+    getOrderedEditionWitnessData(ctData).then((result) => {
+      setOrderedWitnesses(result);
+    })
+  }, [ctData?.witnesses, ctData?.witnessOrder, appContext.apiClient]);
+
+
+  useEffect(() => {
+    if (ctData === null || witnessUpdatesCount === null) {
+      return;
+    }
+    setCheckingWitnessUpdates(true);
+    checkForWitnessUpdates(ctData).then((result) => {
+      console.log("checkForWitnessUpdates", result);
+      setWitnessUpdates(result);
+      setLastCheckForWitnessUpdates(Date.now());
+      setCheckingWitnessUpdates(false);
+    });
+  }, [witnessUpdatesCount, appContext.apiClient]);
+
+  const checkForWitnessUpdates = async (ctData: CtDataInterface): Promise<WitnessUpdateStatus[]> => {
+
+    const apmWitnessIds = ctData.witnesses.filter(w => w.witnessType === WitnessType.FULL_TX).map(w => w.ApmWitnessId);
+
+    const apiResult = await appContext.apiClient.checkWitnessUpdates(apmWitnessIds);
+    const updates: WitnessUpdateStatus[] = [];
+    for (let i = 0; i < ctData.witnesses.length; i++) {
+      const witness = ctData.witnesses[i];
+      if (witness.witnessType !== WitnessType.FULL_TX) {
+        continue;
+      }
+      const updateStatus = apiResult.witnesses.find(x => x.id === witness.ApmWitnessId);
+      if (updateStatus !== undefined) {
+        updates.push({
+          witnessIndex: i,
+          isUpToDate: updateStatus.upToDate,
+          lastVersionTimeStamp: updateStatus.lastUpdate
+        });
+      }
+    }
+    return updates;
+  }
+
+
+  const getOrderedEditionWitnessData = async (ctData: CtDataInterface | null): Promise<EditionWitnessData[] | null> => {
+    if (ctData === null) {
+      return null;
+    }
+    const orderedWitnessData: EditionWitnessData[] = [];
+
+    for (let i = 0; i < ctData.witnessOrder.length; i++) {
+      const witnessIndex = ctData.witnessOrder[i];
+      const witness = ctData.witnesses[witnessIndex];
+      const type = witness.witnessType;
+      let entityId = -1;
+
+      switch (type) {
+        case WitnessType.SOURCE:
+          const [, stringId] = witness.ApmWitnessId.split(':');
+          entityId = parseInt(stringId);
+          break;
+
+        case WitnessType.FULL_TX:
+          entityId = witness.docId ?? -1;
+          entityId = await appContext.apiClient.getEntityIdForDocId(entityId)
+          break;
+      }
+
+      orderedWitnessData.push({
+        witnessIndex,
+        siglum: ctData.sigla[witnessIndex],
+        title: ctData.witnessTitles[witnessIndex],
+        type: type,
+        entityId: entityId,
+        timeStamp: witness.timeStamp ?? '',
+        excludeFromAutoCriticalApparatus: ctData.excludeFromAutoCriticalApparatus.includes(witnessIndex),
+        includeInAutoMarginalFoliation: ctData.includeInAutoMarginalFoliation.includes(witnessIndex)
+      })
+    }
+    return orderedWitnessData;
+  }
+
 
   useEffect(() => {
     return () => {
@@ -416,13 +512,6 @@ export default function EditionComposer() {
   const normalizeMainTextWitnessToken = (token: WitnessToken) =>
     applyAutomaticNormalizationsToWitnessToken(token, ctData, normalizerRegister);
 
-  const orderedWitnesses: EditionWitnessData[] = ctData.witnessOrder.map(witnessIndex => ({
-    witnessIndex,
-    siglum: ctData.sigla[witnessIndex],
-    title: ctData.witnessTitles[witnessIndex],
-    excludeFromAutoCriticalApparatus: ctData.excludeFromAutoCriticalApparatus.includes(witnessIndex),
-    includeInAutoMarginalFoliation: ctData.includeInAutoMarginalFoliation.includes(witnessIndex)
-  }));
 
   const isSiglumValid = (witnessIndex: number, siglum: string): true | string =>
     CtData.isSiglumValid(ctData, witnessIndex, siglum);
@@ -506,12 +595,16 @@ export default function EditionComposer() {
       content: <WitnessesPanel witnesses={orderedWitnesses}
                                editionWitnessIndex={ctData.type === 'edition' ? ctData.editionWitnessIndex : null}
                                sigla={ctData.sigla}
+                               witnessUpdates={witnessUpdates}
+                               checkingWitnessUpdates={checkingWitnessUpdates}
+                               lastCheckForWitnessUpdates={lastCheckForWitnessUpdates}
                                siglaGroups={ctData.siglaGroups}
                                disabled={!canEdit}
                                isSiglumValid={isSiglumValid}
                                isSiglaGroupValid={isSiglaGroupValid}
                                onMoveWitness={moveWitness}
                                onChangeSiglum={updateSiglum}
+                               onRequestWitnessUpdates={ () => !checkingWitnessUpdates && setWitnessUpdatesCount( x => (x ?? 0) + 1)}
                                onChangeExcludeFromAutoCriticalApparatus={updateExcludeFromAutoCriticalApparatusStatus}
                                onChangeIncludeInAutoMarginalFoliation={updateIncludeInAutoMarginalFoliationStatus}
                                onDeleteSiglaGroup={deleteSiglaGroup}

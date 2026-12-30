@@ -163,7 +163,7 @@ export class WitnessInfoPanel extends Panel {
     let pageInfoArray = await this.getPageInfo(allPageIds);
     // fix docIds
     for (let i = 0; i < pageInfoArray.length; i++) {
-      pageInfoArray[i].docId = await this.apiClient.getRealDocId(pageInfoArray[i].docId);
+      pageInfoArray[i].docId = await this.apiClient.getEntityIdForDocId(pageInfoArray[i].docId);
     }
     this.ctData['witnesses'].forEach((witness, witnessIndex) => {
       if (witness['witnessType'] === WitnessType.FULL_TX) {
@@ -1093,7 +1093,7 @@ export class WitnessInfoPanel extends Panel {
           if (witness.docId === undefined) {
             throw new Error('Witness has no docId');
           }
-          let docLink = urlGen.siteDocPage(await this.apiClient.getRealDocId((witness.docId)));
+          let docLink = urlGen.siteDocPage(await this.apiClient.getEntityIdForDocId((witness.docId)));
           if (docLink !== '') {
             witnessTitle = `<a href="${docLink}" target="_blank" title="Click to open document page in a new tab">
                ${this.ctData.witnessTitles[witnessIndex]}</a>`;

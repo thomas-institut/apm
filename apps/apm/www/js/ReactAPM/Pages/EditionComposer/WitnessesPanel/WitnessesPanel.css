@@ -26,4 +26,37 @@
             cursor: default;
         }
     }
+
+    span.out-of-date {
+        display: flex;
+        align-items: center;
+        gap: 0.25em;
+        font-size: 0.9em;
+    }
+
+    div.witness-update-info {
+        margin-top: 2em;
+        font-size: 0.9em;
+        height: 2em;
+
+        button {
+            font-size: 0.9em;
+        }
+
+
+
+        &.no-data {
+            color: gray;
+        }
+
+        /*&.all-up-to-date {*/
+        /*    color: green;*/
+        /*}*/
+
+        /*&.not-all-up-to-date {*/
+        /*    color: #dfa23e;*/
+        /*}*/
+    }
+
+
 }

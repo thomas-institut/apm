@@ -1,16 +1,24 @@
-import {ArrowDown, ArrowUp} from 'react-bootstrap-icons';
+import {ArrowDown, ArrowUp, ExclamationTriangle} from 'react-bootstrap-icons';
 import {Button} from 'react-bootstrap';
 import {SiglaGroupInterface} from '@/CtData/CtDataInterface';
 import EditableTextField from '@/ReactAPM/Components/EditableTextField';
 import NiceTable, {NiceTableColumnDef} from '@/ReactAPM/Components/NiceTable/NiceTable';
 import NiceToggle from '@/ReactAPM/Components/NiceToggle/NiceToggle';
 import SiglaGroupsPanel from '@/ReactAPM/Components/SiglaGroupsPanel/SiglaGroupsPanel';
+import * as WitnessType from '@/Witness/WitnessType';
 import './WitnessesPanel.css';
+import {ApmFormats} from "@/pages/common/ApmFormats";
+import EntityLink from "@/ReactAPM/Components/EntityLink";
+import {WitnessUpdateStatus} from "@/ReactAPM/Pages/EditionComposer/EditionComposer";
+import WitnessUpdateInfo from "@/ReactAPM/Pages/EditionComposer/WitnessesPanel/WitnessUpdateInfo";
 
 export interface EditionWitnessData {
   witnessIndex: number;
+  type: string;
   siglum: string;
+  entityId: number;
   title: string;
+  timeStamp: string;
   excludeFromAutoCriticalApparatus: boolean;
   includeInAutoMarginalFoliation: boolean;
 }
@@ -18,7 +26,10 @@ export interface EditionWitnessData {
 type WitnessOrderDirection = 'up' | 'down';
 
 interface WitnessesPanelProps {
-  witnesses: EditionWitnessData[];
+  witnesses: EditionWitnessData[] | null;
+  witnessUpdates: WitnessUpdateStatus[] | null;
+  checkingWitnessUpdates: boolean;
+  lastCheckForWitnessUpdates: number | null;
   editionWitnessIndex: number | null;
   sigla: string[];
   siglaGroups: SiglaGroupInterface[];
@@ -31,11 +42,14 @@ interface WitnessesPanelProps {
   onChangeIncludeInAutoMarginalFoliation: (witnessIndex: number, newStatus: boolean) => boolean | Promise<boolean>;
   onDeleteSiglaGroup: (siglaGroupIndex: number) => boolean | Promise<boolean>;
   onChangeSiglaGroup: (siglaGroupIndex: number, newGroup: SiglaGroupInterface) => boolean | Promise<boolean>;
+  onRequestWitnessUpdates?: () => void;
 }
 
 export default function WitnessesPanel({
                                          witnesses,
                                          editionWitnessIndex,
+                                         checkingWitnessUpdates, witnessUpdates, lastCheckForWitnessUpdates,
+                                         onRequestWitnessUpdates,
                                          sigla,
                                          siglaGroups,
                                          disabled = false,
@@ -48,6 +62,11 @@ export default function WitnessesPanel({
                                          onDeleteSiglaGroup,
                                          onChangeSiglaGroup
                                        }: WitnessesPanelProps) {
+
+  if (witnesses === null) {
+    return <div>Loading witness data...</div>
+  }
+
   const displayedWitnesses = editionWitnessIndex === null ? witnesses : witnesses.filter(
     witness => witness.witnessIndex !== editionWitnessIndex
   );
@@ -62,7 +81,19 @@ export default function WitnessesPanel({
     {
       key: 'witness',
       title: 'Witness',
-      cellContent: witness => <>{witness.title}</>
+      cellContent: witness => <>{witness.type === WitnessType.FULL_TX ?
+        <EntityLink type={'document'} id={witness.entityId} openInNewTab={true} label={witness.title}
+                    title={witness.title}/> : witness.title}</>
+    },
+    {
+      key: 'pages',
+      title: '',
+      cellContent: witness => <>{witness.type === WitnessType.FULL_TX ? 'Pages will be here' : ''}</>
+    },
+    {
+      key: 'version',
+      title: 'Version',
+      cellContent: witness => <>{witness.type === WitnessType.FULL_TX ? ApmFormats.timeString(witness.timeStamp) : ''}</>
     },
     {
       key: 'order',
@@ -113,6 +144,28 @@ export default function WitnessesPanel({
         offTitle={`Click to include ${witness.title} in auto marginal foliation`}
         onClick={disabled ? undefined : newStatus => onChangeIncludeInAutoMarginalFoliation(witness.witnessIndex, newStatus)}
       />
+    },
+    {
+      key: 'updateStatus',
+      title: '',
+      cellContent: witness => {
+        if (witness.type !== WitnessType.FULL_TX) {
+          return <></>;
+        }
+        if (witnessUpdates === null) {
+          return <>Update status unknown</>;
+        }
+        const updateInfo = witnessUpdates.find(w => w.witnessIndex === witness.witnessIndex);
+        if (updateInfo === undefined) {
+          return <>Update status unknown</>;
+        }
+
+        if (updateInfo.isUpToDate) {
+          return <></>;
+        }
+        return <span
+          className={'out-of-date'}><ExclamationTriangle/> Last Version: {ApmFormats.timeString(updateInfo.lastVersionTimeStamp)}</span>
+      }
     }
   ];
 
@@ -122,6 +175,10 @@ export default function WitnessesPanel({
       <div className="section-content">
         {displayedWitnesses.length === 0 && <>No witnesses defined</>}
         {displayedWitnesses.length > 0 && <NiceTable columnDefs={witnessColumnDefs} rows={displayedWitnesses}/>}
+        <WitnessUpdateInfo className={'witness-update-info'} witnessUpdates={witnessUpdates}
+                           onRequestWitnessUpdates={onRequestWitnessUpdates}
+                           checkingWitnessUpdates={checkingWitnessUpdates}
+                           lastCheckForWitnessUpdates={lastCheckForWitnessUpdates}/>
       </div>
     </div>
     <SiglaGroupsPanel

@@ -266,7 +266,7 @@ describe('EditionComposer version changes', () => {
     expect(tabPanels[1].dataset.activeTab).toBe('preview');
   });
 
-  it('shows the selected lemma from the active apparatus and clears it outside lemmas', async () => {
+  it('keeps lemma selection scoped to the active apparatus panel', async () => {
     mockApparatuses.push(
       {type: 'critical', entries: []},
       {type: 'marginal', entries: []},
@@ -306,8 +306,8 @@ describe('EditionComposer version changes', () => {
     expect(container.querySelector('[data-testid="ct-selection"]')?.getAttribute('data-from')).toBe('2');
     expect(container.querySelector('[data-testid="critical-selected-lemma"]')?.textContent).toBe('0');
     await act(async () => container.querySelector<HTMLElement>('[data-testid="main-text-selection"]')!.click());
-    expect(selectedRange()).toBe('');
-    expect(container.querySelector('[data-testid="ct-selection"]')?.getAttribute('data-from')).toBe('');
+    expect(selectedRange()).toBe('2');
+    expect(container.querySelector('[data-testid="ct-selection"]')?.getAttribute('data-from')).toBe('2');
   });
 
   it('uses the full loading state when both the ID and version change', async () => {

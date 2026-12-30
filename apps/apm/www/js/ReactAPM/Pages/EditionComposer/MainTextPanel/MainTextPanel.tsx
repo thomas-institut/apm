@@ -13,7 +13,7 @@ import MainTextTextEditor from '@/ReactAPM/Pages/EditionComposer/MainTextPanel/M
 import {
   getEditionWitnessIndexToCtIndexMap
 } from "@/ReactAPM/Pages/EditionComposer/MainTextPanel/EditionWitnessIndexToCtIndexMap";
-import {useEffect, useMemo, useRef, useState} from "react";
+import {MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState} from "react";
 import {Apparatus} from "@/Edition/Apparatus";
 import Panel from "@/ReactAPM/Components/PanelUI/Panel";
 import PanelContent from "@/ReactAPM/Components/PanelUI/PanelContent";
@@ -147,6 +147,15 @@ export default function MainTextPanel({
     setClearSelectionSignal((signal) => signal + 1);
   };
 
+  const handlePanelClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (mode !== 'apparatus' || apparatusSelection === null || quickFormOpen ||
+      !(event.target instanceof Node) || !event.currentTarget.contains(event.target) ||
+      event.currentTarget.querySelector('.main-text-viewer')?.contains(event.target)) {
+      return;
+    }
+    clearSelection();
+  };
+
   const quickAdd = async (data: QuickSubEntryData): Promise<QuickEditOutcome> => {
     if (onQuickEdit === undefined || targetApparatus === undefined || apparatusSelection === null) {
       return 'No target apparatus';
@@ -213,68 +222,74 @@ export default function MainTextPanel({
     }
   };
 
-  return <Panel className={'main-text-panel'}>
-    <MainTextPanelToolbar mode={mode} canEdit={canEdit}
-                          apparatuses={apparatuses}
-                          apparatusHighlightSelection={apparatusHighlightSelection}
-                          showApparatusPopovers={showApparatusPopovers}
-                          numberingLabelsEnabled={detectNumberingLabels}
-                          isHebrewEdition={ctData.lang === 'he'}
-                          smartQMEnabled={detectIntraWordQuotationMarks}
-                          onChangeNumberingLabels={setDetectNumberingLabels}
-                          onChangeSmartQM={setDetectIntraWordQuotationMarks}
-                          onModeChange={changeMode}
-                          apparatusTargetSelection={apparatusTargetSelection}
-                          onChangeApparatusTargetSelection={onQuickEdit === undefined && onEditApparatusEntry === undefined ?
-                            undefined : setApparatusTargetSelection}
-                          onChangeApparatusHighlightSelection={setApparatusHighlightSelection}
-                          onChangeApparatusPopovers={setShowApparatusPopovers}/>
+  return <div className="main-text-panel-click-boundary" onClick={handlePanelClick}>
+    <Panel className={'main-text-panel'}>
+      <MainTextPanelToolbar mode={mode} canEdit={canEdit}
+                            apparatuses={apparatuses}
+                            apparatusHighlightSelection={apparatusHighlightSelection}
+                            showApparatusPopovers={showApparatusPopovers}
+                            numberingLabelsEnabled={detectNumberingLabels}
+                            isHebrewEdition={ctData.lang === 'he'}
+                            smartQMEnabled={detectIntraWordQuotationMarks}
+                            onChangeNumberingLabels={setDetectNumberingLabels}
+                            onChangeSmartQM={setDetectIntraWordQuotationMarks}
+                            onModeChange={changeMode}
+                            apparatusTargetSelection={apparatusTargetSelection}
+                            onChangeApparatusTargetSelection={onQuickEdit === undefined && onEditApparatusEntry === undefined ?
+                              undefined : setApparatusTargetSelection}
+                            onChangeApparatusHighlightSelection={setApparatusHighlightSelection}
+                            onChangeApparatusPopovers={setShowApparatusPopovers}/>
 
-    <PanelContent>
-      {mode === 'text' && ctData.type === 'edition' && onCommitTextEdit !== undefined &&
-      editionWitnessTokenNormalizer !== undefined ? <MainTextTextEditor
-        mainText={mainText} ctData={ctData} editionWitnessTokenNormalizer={editionWitnessTokenNormalizer}
-        detectNumberingLabels={detectNumberingLabels}
-        detectIntraWordQuotationMarks={detectIntraWordQuotationMarks}
-        onCommit={async (changes, baseTokens) => {
-          const committed = await onCommitTextEdit(changes, baseTokens);
-          if (committed) {
-            setMode('view');
-          }
-          return committed;
-        }}/> : <>
-        <div ref={contentRef} style={{display: 'contents'}}>
-          <MainTextViewer mainText={mainText} indexMap={indexMap}
-                          onLineNumberingChange={callOnLineNumberingChange}
-                          highlightedTokenRange={mode === 'view' ? highlightedTokenRange : null}
-                          selectedTokenRange={apparatusSelection ?? selectedTokenRange}
-                          mode={mode} canSelectTokens={canEdit && !quickFormOpen}
-                          clearSelectionSignal={clearSelectionSignal}
-                          apparatuses={apparatuses} activeApparatusIndex={activeApparatusIndex} sigla={sigla}
-                          siglaGroups={siglaGroups} lang={ctData.lang}
-                          apparatusHighlightSelection={mode === 'view' ? apparatusHighlightSelection :
-                            (mode === 'apparatus' && targetApparatusIndex !== null ? targetApparatusIndex : 'none')}
-                          showApparatusPopovers={mode === 'view' && showApparatusPopovers}
-                          onHoverApparatusEntries={mode === 'view' ? onHoverApparatusEntries : undefined}
-                          onSelectionChange={setApparatusSelection}
-                          className={['main-text-viewer', `text-${ctData.lang}`, `mode-${mode}`].join(' ')}/>
-        </div>
-        {canQuickAdd && selectionInfo !== null && <MainTextQuickAddOverlay
-          key={`${selectionInfo.first}-${selectionInfo.last}-${targetApparatus?.type ?? ''}`}
-          anchor={anchor} targetApparatusType={targetApparatus?.type ?? null}
-          lemmaText={selectionInfo.lemmaText}
-          lineNumber={lineNumberingRef.current?.get(selectionInfo.first)}
-          sigla={sigla} witnessOrder={ctData.witnessOrder ?? NO_WITNESS_ORDER} siglaGroups={siglaGroups}
-          lang={ctData.lang}
-          targetEntry={selectionInfo.targetEntry}
-          onQuickAdd={quickAdd} onEnableExisting={enableExisting}
-          onToggleSubEntry={toggleSubEntry} onMoveSubEntry={moveSubEntry} onFormOpenChange={setQuickFormOpen}
-          onEditEntry={onEditApparatusEntry === undefined || targetApparatusIndex === null ? undefined : () => {
-            onEditApparatusEntry(targetApparatusIndex, {from: selectionInfo.first, to: selectionInfo.last});
-            clearSelection();
-          }}/>}
-      </>}
-    </PanelContent>
+      <PanelContent>
+        {mode === 'text' && ctData.type === 'edition' && onCommitTextEdit !== undefined &&
+        editionWitnessTokenNormalizer !== undefined ? (
+          <MainTextTextEditor
+            mainText={mainText} ctData={ctData} editionWitnessTokenNormalizer={editionWitnessTokenNormalizer}
+            detectNumberingLabels={detectNumberingLabels}
+            detectIntraWordQuotationMarks={detectIntraWordQuotationMarks}
+            onCommit={async (changes, baseTokens) => {
+              const committed = await onCommitTextEdit(changes, baseTokens);
+              if (committed) {
+                setMode('view');
+              }
+              return committed;
+            }}/>
+        ) : (
+          <>
+          <div ref={contentRef} style={{display: 'contents'}}>
+            <MainTextViewer mainText={mainText} indexMap={indexMap}
+                            onLineNumberingChange={callOnLineNumberingChange}
+                            highlightedTokenRange={mode === 'view' ? highlightedTokenRange : null}
+                            selectedTokenRange={apparatusSelection ?? selectedTokenRange}
+                            mode={mode} canSelectTokens={canEdit && !quickFormOpen}
+                            clearSelectionSignal={clearSelectionSignal}
+                            apparatuses={apparatuses} activeApparatusIndex={activeApparatusIndex} sigla={sigla}
+                            siglaGroups={siglaGroups} lang={ctData.lang}
+                            apparatusHighlightSelection={mode === 'view' ? apparatusHighlightSelection :
+                              (mode === 'apparatus' && targetApparatusIndex !== null ? targetApparatusIndex : 'none')}
+                            showApparatusPopovers={mode === 'view' && showApparatusPopovers}
+                            onHoverApparatusEntries={mode === 'view' ? onHoverApparatusEntries : undefined}
+                            onSelectionChange={setApparatusSelection}
+                            className={['main-text-viewer', `text-${ctData.lang}`, `mode-${mode}`].join(' ')}/>
+          </div>
+          {canQuickAdd && selectionInfo !== null && <MainTextQuickAddOverlay
+            key={`${selectionInfo.first}-${selectionInfo.last}-${targetApparatus?.type ?? ''}`}
+            anchor={anchor} targetApparatusType={targetApparatus?.type ?? null}
+            lemmaText={selectionInfo.lemmaText}
+            lineNumber={lineNumberingRef.current?.get(selectionInfo.first)}
+            sigla={sigla} witnessOrder={ctData.witnessOrder ?? NO_WITNESS_ORDER} siglaGroups={siglaGroups}
+            lang={ctData.lang}
+            targetEntry={selectionInfo.targetEntry}
+            onQuickAdd={quickAdd} onEnableExisting={enableExisting}
+            onToggleSubEntry={toggleSubEntry} onMoveSubEntry={moveSubEntry} onFormOpenChange={setQuickFormOpen}
+            onEditEntry={onEditApparatusEntry === undefined || targetApparatusIndex === null ? undefined : () => {
+              onEditApparatusEntry(targetApparatusIndex, {from: selectionInfo.first, to: selectionInfo.last});
+              clearSelection();
+            }}/>}
+          </>
+        )}
+      </PanelContent>
 
-  </Panel>;
+    </Panel>
+  </div>;
 }

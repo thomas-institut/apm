@@ -1,7 +1,7 @@
 import {useParams} from "react-router";
 import './EditionComposer.css';
 import {StatusPage} from "@/ReactAPM/Components/StatusPage/StatusPage";
-import {MouseEvent, useContext, useEffect, useMemo, useRef, useState} from "react";
+import {useContext, useEffect, useMemo, useRef, useState} from "react";
 import {Button, Spinner} from "react-bootstrap";
 import {Arrow90degLeft, Arrow90degRight, ArrowCounterclockwise, Save} from "react-bootstrap-icons";
 import {AppContext} from "@/ReactAPM/App";
@@ -449,14 +449,6 @@ export default function EditionComposer() {
     setMainTextIndexToLineNumberMap(lineNumbering);
   };
 
-  const handleComposerClick = (event: MouseEvent<HTMLDivElement>) => {
-    const target = event.target;
-    if (target instanceof Element && (target.closest('.lemma') || target.closest('.apparatus-tab'))) {
-      return;
-    }
-    setSelectedApparatusLemmas({});
-  };
-
   const archive = async (): Promise<true> => {
     console.log(`Archive requested for edition ${ctData.tableId}`);
     return true;
@@ -617,7 +609,7 @@ export default function EditionComposer() {
                          loadingNewVersion={composerStatus === 'loadingNewVersion'}/>
   });
 
-  return (<div className="ec-composer" onClick={handleComposerClick}>
+  return (<div className="ec-composer">
     <div className="header">
       <ApmLogo height={30} className={'logo'}/>
       <EditableTextField className={'title'} editingClassName={'title editing'} text={ctData.title}

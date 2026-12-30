@@ -1,4 +1,8 @@
 
+.apparatus-panel-click-boundary {
+    height: 100%;
+}
+
 .apparatus-panel {
     height: 100%;
     overflow: auto;

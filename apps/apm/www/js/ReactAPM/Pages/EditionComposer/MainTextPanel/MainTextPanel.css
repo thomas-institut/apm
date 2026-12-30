@@ -5,6 +5,9 @@
     --text-editor-toolbar-color: #e4e6e8;
 }
 
+.main-text-panel-click-boundary {
+    height: 100%;
+}
 
 .main-text-panel {
 

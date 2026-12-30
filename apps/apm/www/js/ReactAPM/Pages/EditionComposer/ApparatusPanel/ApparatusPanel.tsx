@@ -93,6 +93,7 @@ export function ApparatusPanel({
                                }: ApparatusPanelProps) {
   const [useLineNumbers, setUseLineNumbers] = useState(true);
   const [editedEntryInfo, setEditedEntryInfo] = useState<EditedEntryInfo | null>(null);
+  const [isQuickFormOpen, setIsQuickFormOpen] = useState(false);
   const mainTextToCtIndex = useMemo(() => {
     const ewi2CtIdxMap = getEditionWitnessIndexToCtIndexMap(ctData, mainText.map(token => token.editionWitnessTokenIndex));
     return mainText.map((token) => ewi2CtIdxMap[token.editionWitnessTokenIndex] ?? -1)
@@ -129,8 +130,16 @@ export function ApparatusPanel({
     return onQuickEditRef.current!(apparatus.type, entryIndex, operation);
   }, [apparatus.type]);
 
+  const handlePanelClick = () => {
+    if (selectedLemmaIndex !== null && editedEntryInfo === null && !isQuickFormOpen) {
+      onSelectLemma(null);
+    }
+  };
+
   if (apparatus.entries.length === 0 && editedEntryInfo === null) {
-    return <div className="apparatus-panel empty-apparatus">No apparatus entries</div>;
+    return <div className="apparatus-panel-click-boundary" onClick={handlePanelClick}>
+      <div className="apparatus-panel empty-apparatus">No apparatus entries</div>
+    </div>;
   }
 
   const viewerClasses = ['apparatus-viewer', `text-${lang}`];
@@ -163,39 +172,42 @@ export function ApparatusPanel({
     }
   };
 
-  return <Panel className="apparatus-panel">
-    <Toolbar>
-      <div/>
-      <div/>
-      <div/>
-      <div className={'toolbar-group right'}>
-        <span>Show line numbers</span><SwitchToggle isOn={useLineNumbers} onTitle={'Click to show CT column numbers'}
-                                                    offTitle={'Click to show main text panel line numbers'}
-                                                    onClick={(state) => setUseLineNumbers(state)}/>
-      </div>
-    </Toolbar>
-    <PanelContent>
-      <ApparatusViewer className={viewerClasses.join(' ')} apparatus={apparatus}
-                       mainTextToCtIndexMap={mainTextToCtIndex}
-                       lineNumberMap={lineNumberMap}
-                       useLineNumbers={useLineNumbers} sigla={sigla} onHoverRange={onHoverRange}
-                       witnessOrder={ctData.witnessOrder} siglaGroups={siglaGroups} lang={lang} canEdit={canEdit}
-                       onQuickEdit={onQuickEdit === undefined ? undefined : quickEdit}
-                       selectedLemmaIndex={selectedLemmaIndex} hoveredEntryIndices={hoveredEntryIndices}
-                       editingEntryIndex={editedEntryInfo?.entryIndex ?? null}
-                       onSelectLemma={onSelectLemma} onEditLemma={editEntry}/>
-      {editedEntryInfo !== null &&
-        <ApparatusEntryEditor
-          key={`${editedEntryInfo.entryIndex}-${editedEntryInfo.ctRange.from}-${editedEntryInfo.ctRange.to}`}
-          entry={editedEntryInfo.entry}
-          entryIndex={editedEntryInfo.entryIndex}
-          ctRange={editedEntryInfo.ctRange}
-          lang={lang}
-          sigla={sigla}
-          siglaGroups={siglaGroups}
-          onUpdate={updateEntry}
-          onCancel={() => setEditedEntryInfo(null)}/>}
-    </PanelContent>
+  return <div className="apparatus-panel-click-boundary" onClick={handlePanelClick}>
+    <Panel className="apparatus-panel">
+      <Toolbar>
+        <div/>
+        <div/>
+        <div/>
+        <div className={'toolbar-group right'}>
+          <span>Show line numbers</span><SwitchToggle isOn={useLineNumbers} onTitle={'Click to show CT column numbers'}
+                                                      offTitle={'Click to show main text panel line numbers'}
+                                                      onClick={(state) => setUseLineNumbers(state)}/>
+        </div>
+      </Toolbar>
+      <PanelContent>
+        <ApparatusViewer className={viewerClasses.join(' ')} apparatus={apparatus}
+                         mainTextToCtIndexMap={mainTextToCtIndex}
+                         lineNumberMap={lineNumberMap}
+                         useLineNumbers={useLineNumbers} sigla={sigla} onHoverRange={onHoverRange}
+                         witnessOrder={ctData.witnessOrder} siglaGroups={siglaGroups} lang={lang} canEdit={canEdit}
+                         onQuickEdit={onQuickEdit === undefined ? undefined : quickEdit}
+                         onQuickFormOpenChange={setIsQuickFormOpen}
+                         selectedLemmaIndex={selectedLemmaIndex} hoveredEntryIndices={hoveredEntryIndices}
+                         editingEntryIndex={editedEntryInfo?.entryIndex ?? null}
+                         onSelectLemma={onSelectLemma} onEditLemma={editEntry}/>
+        {editedEntryInfo !== null &&
+          <ApparatusEntryEditor
+            key={`${editedEntryInfo.entryIndex}-${editedEntryInfo.ctRange.from}-${editedEntryInfo.ctRange.to}`}
+            entry={editedEntryInfo.entry}
+            entryIndex={editedEntryInfo.entryIndex}
+            ctRange={editedEntryInfo.ctRange}
+            lang={lang}
+            sigla={sigla}
+            siglaGroups={siglaGroups}
+            onUpdate={updateEntry}
+            onCancel={() => setEditedEntryInfo(null)}/>}
+      </PanelContent>
 
-  </Panel>;
+    </Panel>
+  </div>;
 }

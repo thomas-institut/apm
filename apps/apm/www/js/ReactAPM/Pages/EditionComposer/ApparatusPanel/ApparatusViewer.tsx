@@ -33,6 +33,7 @@ interface ApparatusViewerProps {
   editingEntryIndex?: number | null;
   onSelectLemma: (lemma: SelectedApparatusLemma | null) => void;
   onEditLemma?: (entryIndex: number) => void;
+  onQuickFormOpenChange?: (isOpen: boolean) => void;
 }
 
 const NO_SIGLA_GROUPS: SiglaGroup[] = [];
@@ -53,21 +54,22 @@ export function ApparatusViewer({
                                   siglaGroups = NO_SIGLA_GROUPS, lang = '', canEdit = false, onQuickEdit,
                                   onHoverRange, selectedLemmaIndex, editingEntryIndex = null,
                                   hoveredEntryIndices = [], onSelectLemma,
-                                  onEditLemma
+                                  onEditLemma, onQuickFormOpenChange
                                 }: ApparatusViewerProps) {
   // index of the entry whose quick add form is open: while it is open, the selection must not change
   const [quickFormEntryIndex, setQuickFormEntryIndex] = useState<number | null>(null);
   // the callbacks are kept in a ref so that the entry views receive stable functions and can be memoized
   const callbacks = useRef({
     onHoverRange, onSelectLemma, onEditLemma, onQuickEdit, editingEntryIndex, selectedLemmaIndex,
-    quickFormEntryIndex
+    quickFormEntryIndex, onQuickFormOpenChange
   });
   callbacks.current = {
     onHoverRange, onSelectLemma, onEditLemma, onQuickEdit, editingEntryIndex, selectedLemmaIndex,
-    quickFormEntryIndex
+    quickFormEntryIndex, onQuickFormOpenChange
   };
   const stableQuickFormOpenChange = useCallback((entryIndex: number, isOpen: boolean) => {
     setQuickFormEntryIndex((current) => isOpen ? entryIndex : (current === entryIndex ? null : current));
+    callbacks.current.onQuickFormOpenChange?.(isOpen);
   }, []);
   const stableHoverRange = useCallback((range: MainTextTokenRange | null) => callbacks.current.onHoverRange(range), []);
   const stableClickLemma = useCallback((entryIndex: number, entry: ApparatusEntry) => {
@@ -122,7 +124,8 @@ export function ApparatusViewer({
   const selectedIndex = editingEntryIndex ?? quickFormEntryIndex ?? selectedLemmaIndex;
 
   return <div className={className} onClick={(event) => {
-    if (editingEntryIndex === null && quickFormEntryIndex === null &&
+    event.stopPropagation();
+    if (editingEntryIndex === null && quickFormEntryIndex === null && selectedLemmaIndex !== null &&
       (!(event.target instanceof Element) || !event.target.closest('.lemma'))) {
       onSelectLemma(null);
     }

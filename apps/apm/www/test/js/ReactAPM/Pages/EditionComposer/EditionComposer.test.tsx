@@ -8,6 +8,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import EditionComposer from '@/ReactAPM/Pages/EditionComposer/EditionComposer';
 import {AppContext, AppContextProps} from '@/ReactAPM/App';
 import {StateHistory} from '@/ReactAPM/ToolBox/StateHistory/StateHistory';
+import type {ApmApiClient} from '@/Api/ApmApiClient';
 import {OperationalError, ValidationError} from '@/lib/Error/SystemError';
 
 interface MockEditionResponse {
@@ -36,6 +37,7 @@ const {mockRouteParams, mockApiClient, mockApparatuses} = vi.hoisted(() => ({
   mockApparatuses: [] as {type: string, entries: never[]}[],
   mockApiClient: {
     getSingleChunkData: vi.fn<(tableId: number, version: string) => Promise<MockEditionResponse>>(),
+    checkWitnessUpdates: vi.fn<ApmApiClient['checkWitnessUpdates']>(),
   },
 }));
 
@@ -209,6 +211,8 @@ describe('EditionComposer version changes', () => {
     mockApparatuses.length = 0;
     mockApiClient.getSingleChunkData.mockReset();
     mockApiClient.getSingleChunkData.mockImplementation(async (tableId, version) => makeResult(tableId, version));
+    mockApiClient.checkWitnessUpdates.mockReset();
+    mockApiClient.checkWitnessUpdates.mockResolvedValue({status: 'OK', message: '', timeStamp: '', witnesses: []});
 
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -223,6 +227,8 @@ describe('EditionComposer version changes', () => {
 
   it('keeps the current editor visible and tabs selected until a new version loads', async () => {
     await act(async () => renderComposer());
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenCalledTimes(1);
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith([]);
 
     const tabPanels = container.querySelectorAll<HTMLElement>('[data-testid="tab-panel"]');
     await act(async () => {
@@ -253,6 +259,7 @@ describe('EditionComposer version changes', () => {
     expect(container.querySelector('[data-testid="main-text-selection"]')?.getAttribute('data-can-edit')).toBe('false');
     expect(tabPanels[0].dataset.activeTab).toBe('cTable');
     expect(tabPanels[1].dataset.activeTab).toBe('preview');
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       resolveNewVersion(makeResult(1, 'v2'));
@@ -264,6 +271,8 @@ describe('EditionComposer version changes', () => {
     expect(container.querySelector('.version-loading')).toBeNull();
     expect(tabPanels[0].dataset.activeTab).toBe('cTable');
     expect(tabPanels[1].dataset.activeTab).toBe('preview');
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenCalledTimes(2);
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith([]);
   });
 
   it('keeps lemma selection scoped to the active apparatus panel', async () => {

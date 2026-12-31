@@ -1,3 +1,5 @@
+// noinspection ES6PreferShortImport
+
 /*
  *  Copyright (C) 2020 Universität zu Köln
  *
@@ -16,21 +18,21 @@
  *
  */
 
-
 import * as TranscriptionTokenType from '../Witness/WitnessTokenType.js';
 import * as MyersDiff from '../toolbox/MyersDiff/MyersDiff.js';
-import {OptionsChecker} from '@thomas-inst/optionschecker';
-import {WitnessInterface} from "@/CtData/CtDataInterface";
+import {WitnessInterface} from "../CtData/CtDataInterface.js";
 
 
 export interface Changes {
   tokenConversionArray: number[],
-  nonCtChanges: any[],
+  nonCtChanges: CtChange[],
   ctChanges: CtChange[]
 }
 
+type ChangeType = 'insert' | 'delete' | 'replace' | 'insertColAfter' | 'emptyCell';
+
 interface CtChange {
-  type?: string,
+  type: ChangeType,
   row?: number,
   col?: number,
   afterCol?: number,
@@ -43,20 +45,18 @@ interface CtChange {
   index?: number,
 }
 
+interface WitnessDiffCalculatorOptions {
+  verbose?: boolean,
+  debug?: boolean,
+}
+
 export class WitnessDiffCalculator {
-  private options: any;
   private readonly verbose: boolean;
   private readonly debug: boolean;
 
-  constructor(userOptions = {}) {
-    let optionsDefinition = {
-      verbose: {type: 'boolean', default: false}, debug: {type: 'boolean', default: false}
-    };
-    let oc = new OptionsChecker({optionsDefinition: optionsDefinition, context: 'WitnessDiffCalculator'});
-    this.options = oc.getCleanOptions(userOptions);
-
-    this.verbose = this.options.verbose;
-    this.debug = this.options.debug;
+  constructor(options: WitnessDiffCalculatorOptions = {}) {
+    this.verbose = options.verbose ?? false;
+    this.debug = options.debug ?? false;
     if (this.debug) {
       this.verbose = true;
     }
@@ -106,7 +106,7 @@ export class WitnessDiffCalculator {
     }
     let lastCtColumn = -1;
     let lastCtColumnTokenIndex = -1;
-    let lastDel: CtChange = {};
+    let lastDel: CtChange = { type: 'delete'};
     let state = 0;
 
     for (let i = 0; i < editScript.length; i++) {
@@ -162,7 +162,7 @@ export class WitnessDiffCalculator {
             break;
 
           case 'DEL-CT':
-            lastDel = scriptItem;
+            lastDel = { type: 'delete', ...scriptItem};
             lastCtColumn = ctColIndex;
             lastCtColumnTokenIndex = scriptItem.index;
             if (this.debug) {
@@ -184,7 +184,7 @@ export class WitnessDiffCalculator {
         switch (event) {
           case 'KEEP-CT':
             changes.tokenConversionArray[scriptItem.index] = scriptItem.seq;
-            let emptyCellChange = {
+            let emptyCellChange: CtChange = {
               type: 'emptyCell',
               row: ctRowIndex,
               col: lastCtColumn,
@@ -209,7 +209,7 @@ export class WitnessDiffCalculator {
               throw new Error('lastDel.index is undefined');
             }
             changes.tokenConversionArray[lastDel.index] = scriptItem.seq;
-            let replaceChange = {
+            let replaceChange: CtChange = {
               type: 'replace',
               row: ctRowIndex,
               col: lastCtColumn,
@@ -242,7 +242,7 @@ export class WitnessDiffCalculator {
               throw new Error('lastDel.index is undefined');
             }
             changes.tokenConversionArray[lastDel.index] = -1;
-            let change = {
+            let change: CtChange = {
               type: 'emptyCell', row: ctRowIndex, col: lastCtColumn, currentToken: oldWitness['tokens'][lastDel.index]
             };
             if (this.debug) {
@@ -252,7 +252,7 @@ export class WitnessDiffCalculator {
             changes.ctChanges.push(change);
             lastCtColumn = ctColIndex;
             lastCtColumnTokenIndex = scriptItem.index;
-            lastDel = scriptItem;
+            lastDel = { type: 'delete', ...scriptItem};
             break;
 
           case 'DEL':

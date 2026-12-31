@@ -57,8 +57,6 @@ import * as CollationTableType from '../constants/CollationTableType';
 import {Edition} from '@/Edition/Edition';
 import * as NormalizationSource from '../constants/NormalizationSource';
 import * as WitnessType from '../Witness/WitnessType';
-import {EditionWitnessReferencesCleaner} from '@/CtData/CtDataCleaner/EditionWitnessReferencesCleaner';
-import {CollationTableConsistencyCleaner} from '@/CtData/CtDataCleaner/CollationTableConsistencyCleaner';
 import * as WitnessTokenType from '../Witness/WitnessTokenType';
 
 // import { IgnoreHyphen } from '../normalizers/TokenNormalizer/IgnoreHyphen'
@@ -66,11 +64,11 @@ import {ApmPage, ApmPageOptions} from '@/pages/ApmPage';
 import {ApmFormats} from '@/pages/common/ApmFormats';
 import {urlGen} from '@/pages/common/SiteUrlGen';
 import {DataId_EC_ViewOptions} from '@/constants/WebStorageDataId';
-import {CtDataInterface, NonTokenItemIndex, WitnessInterface} from "@/CtData/CtDataInterface";
-import {getNonTokenItemIndices} from "@/Witness/TranscriptionWitness";
+import {CtDataInterface, WitnessInterface} from "@/CtData/CtDataInterface";
 import {PersonEssentialData} from "@/Api/DataSchema/ApiPeople";
 import {WorkData} from "@/Api/DataSchema/ApiWorks";
 import {CtVersionInfo} from "@/Api/DataSchema/ApiCollationTable";
+import {Changes} from "@/Edition/WitnessDiffCalculator";
 
 
 
@@ -771,84 +769,10 @@ export class EditionComposer extends ApmPage {
   }
 
   genUpdateWitness() {
-    return async (witnessIndex: number, changeData: any, newWitness: WitnessInterface) => {
-
+    return async (witnessIndex: number, changeData: Changes, newWitness: WitnessInterface) => {
       console.log(`Updating witness ${witnessIndex} (${this.ctData['witnessTitles'][witnessIndex]})`);
-
       let originalTimeStamp = this.ctData['witnesses'][witnessIndex]['timeStamp'];
-
-      //process column inserts
-      let insertedColumns = 0;
-      let newTokenIndexes: any[] = [];
-      changeData.ctChanges.forEach((change: any) => {
-        if (change.type === 'insertColAfter') {
-          console.log(`Processing insertCol after ${change.afterCol}, newTokenIndex = ${change.tokenIndexInNewWitness}`);
-          CtData.insertColumnsAfter(this.ctData, change.afterCol + insertedColumns, 1);
-          insertedColumns++;
-          newTokenIndexes.push({index: change.afterCol + insertedColumns, new: change.tokenIndexInNewWitness});
-        }
-      });
-
-      // Update references in collation table
-      // this takes care of all 'replace' and 'empty' changes
-      console.log(`Updating references in collation table`);
-      this.ctData['collationMatrix'][witnessIndex] = this.ctData['collationMatrix'][witnessIndex].map((ref, i) => {
-        if (ref === -1) {
-          // console.log(`Col ${i}: ref -1`)
-          return ref;
-        }
-        let newRef = changeData['tokenConversionArray'][ref];
-        if (newRef === undefined) {
-          newRef = -1;
-          console.warn(`Col ${i}: Found undefined new ref in token conversion array, currentRef = ${ref}, setting to -1 for now`);
-        }
-        // if (newRef === ref) {
-        //   console.log(`Col ${i}: ref ${ref} does not change`)
-        // } else {
-        //   console.log(`Col ${i}: ref ${ref} changes to ${newRef}`)
-        // }
-        return newRef;
-      });
-
-      newTokenIndexes.forEach((nti) => {
-        let oldRef = this.ctData['collationMatrix'][witnessIndex][nti.index];
-        if (oldRef !== -1) {
-          console.warn(`Col: ${nti.index}, reference is not -1, cannot change to ${nti.new}. This should not happen!`);
-        } else {
-          console.log(`Col: ${nti.index}, ref changes from ${oldRef}  to ${nti.new}`);
-          this.ctData['collationMatrix'][witnessIndex][nti.index] = nti.new;
-        }
-      });
-
-      // 3. replace witness in ctData
-      this.ctData['witnesses'][witnessIndex] = newWitness;
-
-      //4. Clean up references
-      let referencesCleaner = new EditionWitnessReferencesCleaner({verbose: true});
-      this.ctData = referencesCleaner.getCleanCtData(this.ctData);
-
-      // 5. Recalculate non-token item indices
-      const calculated = getNonTokenItemIndices(newWitness.tokens, newWitness.items ?? []);
-      const clean: {[key: number]: NonTokenItemIndex} = {};
-      for (let i=0; i < calculated.length; i++) {
-        if (calculated[i].pre.length === 0 && calculated[i].post.length === 0) {
-          continue;
-        }
-        clean[i] = calculated[i];
-      }
-      this.ctData.witnesses[witnessIndex].nonTokenItemIndexes = clean;
-
-      // 5.Fixes inconsistencies
-      let consistencyCleaner = new CollationTableConsistencyCleaner({verbose: true});
-      this.ctData = consistencyCleaner.getCleanCtData(this.ctData);
-      let inconsistencyErrors = consistencyCleaner.getErrors();
-      if (inconsistencyErrors.length !== 0) {
-        console.warn(`Inconsistencies found after update!`);
-        this.serverLogger.warning('witnessUpdate', `Inconsistencies found in witness ${witnessIndex} (${this.ctData['witnessTitles'][witnessIndex]}), table ${this.ctData['tableId']}`, inconsistencyErrors);
-      } else {
-        this.serverLogger.info('witnessUpdate', `Witness ${witnessIndex} (${this.ctData['witnessTitles'][witnessIndex]}) updated in table ${this.ctData['tableId']}`);
-      }
-
+      this.ctData = CtData.updateWitness(this.ctData, witnessIndex, changeData, newWitness);
       console.log(`New CT data after update`);
       console.log(this.ctData);
 
@@ -868,7 +792,7 @@ export class EditionComposer extends ApmPage {
 
   genGetPageInfo() {
     return (pageIds: number[]): Promise<any> => {
-      return new Promise(async (resolve, reject) => {
+      return new Promise( async (resolve, reject) => {
 
         let pageIdsToGetFromServer = [];
         let pageInfoInCache = [];
@@ -884,7 +808,7 @@ export class EditionComposer extends ApmPage {
           resolve(pageInfoInCache);
         }
         let apiUrl = urlGen.apiGetPageInfo();
-        $.post(apiUrl, {data: JSON.stringify({pages: pageIdsToGetFromServer})})
+        await $.post(apiUrl, {data: JSON.stringify({pages: pageIdsToGetFromServer})})
         .done(async (pageInfoArrayFromServer) => {
           for (const pageInfo of pageInfoArrayFromServer) {
             await this.cache.store(`PageInfo-${pageInfo.id}`, pageInfo);

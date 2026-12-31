@@ -16,9 +16,9 @@
  *
  */
 
-import {WitnessDiffCalculator} from '@/Edition/WitnessDiffCalculator';
+import {Changes, WitnessDiffCalculator} from '@/Edition/WitnessDiffCalculator';
 import {ApmFormats} from '@/pages/common/ApmFormats';
-import {CtDataInterface} from "@/CtData/CtDataInterface";
+import {CtDataInterface, WitnessInterface} from "@/CtData/CtDataInterface";
 import {WitnessToken} from "@/Witness/WitnessToken";
 import {WitnessUpdateInfo} from "@/Api/DataSchema/WitnessUpdates";
 
@@ -26,9 +26,9 @@ interface WitnessUpdateDialogOptions {
   ctData: CtDataInterface,
   witnessIndex: number,
   newWitnessInfo: WitnessUpdateInfo,
-  getWitnessData: (witnessId: string) => Promise<any>,
+  getWitnessData: (witnessId: string) => Promise<WitnessInterface>,
   witnessDiffCalculator: WitnessDiffCalculator,
-  updateWitness: (witnessIndex: number, changes: any, newWitness: any) => Promise<boolean>,
+  updateWitness: (witnessIndex: number, changes: Changes, newWitness: WitnessInterface) => Promise<boolean>,
   icons: {
     busy: string, checkOK: string, checkCross: string
   },
@@ -36,7 +36,7 @@ interface WitnessUpdateDialogOptions {
 }
 
 export class WitnessUpdateDialog {
-  private options: WitnessUpdateDialogOptions;
+  private readonly options: WitnessUpdateDialogOptions;
   private readonly ctData: CtDataInterface;
   private icons: { busy: string; checkOK: string; checkCross: string };
   private debug: boolean;
@@ -61,7 +61,7 @@ export class WitnessUpdateDialog {
       console.warn(`Attempt to update witness ${witnessIndex}, which is up to date`);
       return false;
     }
-    let dialogHtml = this._getDialogHtml(witnessIndex, this.ctData['witnessTitles'][witnessIndex], ApmFormats.timeString(currentWitness.timeStamp ?? ''), ApmFormats.time(newWitnessInfo['lastUpdate']));
+    let dialogHtml = this._getDialogHtml(witnessIndex, this.ctData.witnessTitles[witnessIndex], ApmFormats.timeString(currentWitness.timeStamp ?? ''), ApmFormats.time(newWitnessInfo.lastUpdate));
 
     let modalSelector = `#update-modal-${witnessIndex}`;
     $(modalSelector).remove();
@@ -118,8 +118,7 @@ export class WitnessUpdateDialog {
         calcP.addClass('status-running');
 
         // 2.2 the actual calculation
-        //let ctRowIndex = this.ctData['witnessOrder'].indexOf(witnessIndex)
-        let collationRow = this.ctData['collationMatrix'][witnessIndex];
+        let collationRow = this.ctData.collationMatrix[witnessIndex];
         let changes = this.options.witnessDiffCalculator.getChangesBetweenWitnesses(witnessIndex, collationRow, currentWitness, newWitnessData);
         return {changes: changes, newWitness: newWitnessData};
       }, (failReason) => {

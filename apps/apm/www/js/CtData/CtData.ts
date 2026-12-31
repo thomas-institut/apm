@@ -62,6 +62,10 @@ import {FmtText, fromString, getPlainText} from '@thomas-inst/fmt-text';
 import * as FmtTextTokenType from '@thomas-inst/fmt-text/FmtTextTokenType';
 import {EditionWitnessTokenStringParser} from '../toolbox/EditionWitnessTokenStringParser.js';
 import {trimWhiteSpace} from '../toolbox/Util.js';
+import {Changes} from "@/Edition/WitnessDiffCalculator";
+import {EditionWitnessReferencesCleaner} from "@/CtData/CtDataCleaner/EditionWitnessReferencesCleaner";
+import {getNonTokenItemIndices} from "@/Witness/TranscriptionWitness";
+import {CollationTableConsistencyCleaner} from "@/CtData/CtDataCleaner/CollationTableConsistencyCleaner";
 
 export interface CtCellShift {
   witnessIndex: number;
@@ -971,6 +975,76 @@ export class CtData {
       return newApparatus;
     });
   }
+  
+  static updateWitness(ctData: CtDataInterface, witnessIndex: number, changeData: Changes, newWitness: WitnessInterface) : CtDataInterface {
+    //process column inserts
+    let insertedColumns = 0;
+    let newTokenIndexes: any[] = [];
+    changeData.ctChanges.forEach((change) => {
+      if (change.type === 'insertColAfter') {
+        console.log(`Processing insertCol after ${change.afterCol}, newTokenIndex = ${change.tokenIndexInNewWitness}`);
+        if (change.afterCol === undefined) {
+          console.error(`Found undefined afterCol in change data`, change);
+          throw new Error(`Found undefined afterCol in change data`);
+        }
+        CtData.insertColumnsAfter(ctData, change.afterCol + insertedColumns, 1);
+        insertedColumns++;
+        newTokenIndexes.push({index: change.afterCol + insertedColumns, new: change.tokenIndexInNewWitness});
+      }
+    });
+
+    // Update references in collation table
+    // this takes care of all 'replace' and 'empty' changes
+    console.log(`Updating references in collation table`);
+    ctData.collationMatrix[witnessIndex] = ctData.collationMatrix[witnessIndex].map((ref, i) => {
+      if (ref === -1) {
+          return ref;
+      }
+      let newRef = changeData['tokenConversionArray'][ref];
+      if (newRef === undefined) {
+        newRef = -1;
+        console.warn(`Col ${i}: Found undefined new ref in token conversion array, currentRef = ${ref}, setting to -1 for now`);
+      }
+      return newRef;
+    });
+
+    newTokenIndexes.forEach((nti) => {
+      let oldRef = ctData.collationMatrix[witnessIndex][nti.index];
+      if (oldRef !== -1) {
+        console.warn(`Col: ${nti.index}, reference is not -1, cannot change to ${nti.new}. This should not happen!`);
+      } else {
+        console.log(`Col: ${nti.index}, ref changes from ${oldRef}  to ${nti.new}`);
+        ctData.collationMatrix[witnessIndex][nti.index] = nti.new;
+      }
+    });
+
+    // 3. replace witness in ctData
+    ctData.witnesses[witnessIndex] = newWitness;
+
+    //4. Clean up references
+    let referencesCleaner = new EditionWitnessReferencesCleaner({verbose: true});
+    ctData = referencesCleaner.getCleanCtData(ctData);
+
+    // 5. Recalculate non-token item indices
+    const calculated = getNonTokenItemIndices(newWitness.tokens, newWitness.items ?? []);
+    const clean: {[key: number]: NonTokenItemIndex} = {};
+    for (let i=0; i < calculated.length; i++) {
+      if (calculated[i].pre.length === 0 && calculated[i].post.length === 0) {
+        continue;
+      }
+      clean[i] = calculated[i];
+    }
+    ctData.witnesses[witnessIndex].nonTokenItemIndexes = clean;
+
+    // 5.Fixes inconsistencies
+    let consistencyCleaner = new CollationTableConsistencyCleaner({verbose: true});
+    ctData = consistencyCleaner.getCleanCtData(ctData);
+    let inconsistencyErrors = consistencyCleaner.getErrors();
+    if (inconsistencyErrors.length !== 0) {
+      console.warn(`Inconsistencies found after update!`, inconsistencyErrors);
+    }
+    return ctData;
+  }
 
   static insertColumnsAfter(ctData: CtDataInterface, col: number, numCols: number): CtDataInterface {
     if (!Number.isInteger(numCols) || numCols < 1) {
@@ -1054,7 +1128,7 @@ export class CtData {
         toCol = tmp;
       }
 
-      newApp.entries = app.entries.map((entry, i) => {
+      newApp.entries = app.entries.map((entry) => {
         let newEntry = deepCopy(entry);
         newEntry.from = entry.from;
         if (entry.from >= fromCol && entry.from <= toCol) {

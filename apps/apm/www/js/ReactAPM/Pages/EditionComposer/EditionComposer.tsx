@@ -1,7 +1,7 @@
 import {useParams} from "react-router";
 import './EditionComposer.css';
 import {StatusPage} from "@/ReactAPM/Components/StatusPage/StatusPage";
-import {useContext, useEffect, useMemo, useRef, useState} from "react";
+import {useCallback, useContext, useEffect, useMemo, useRef, useState} from "react";
 import {Button, Spinner} from "react-bootstrap";
 import {Arrow90degLeft, Arrow90degRight, ArrowCounterclockwise, Save} from "react-bootstrap-icons";
 import {AppContext} from "@/ReactAPM/App";
@@ -11,6 +11,7 @@ import {
   CustomApparatusEntryInterface,
   CustomApparatusInterface,
   SiglaGroupInterface,
+  WitnessInterface,
   WitnessTokenInterface
 } from "@/CtData/CtDataInterface";
 import {CtVersionInfo} from "@/Api/DataSchema/ApiCollationTable";
@@ -54,6 +55,9 @@ import BugWarningButton from "@/ReactAPM/Components/BugWarningButton";
 import SessionPanel from "@/ReactAPM/Components/SessionPanel/SessionPanel";
 import WitnessesPanel, {EditionWitnessData} from "@/ReactAPM/Pages/EditionComposer/WitnessesPanel/WitnessesPanel";
 import {UpdateWitnessOrderAction} from "@/ReactAPM/Pages/EditionComposer/Actions/UpdateWitnessOrderAction";
+import {UpdateWitnessAction} from "@/ReactAPM/Pages/EditionComposer/Actions/UpdateWitnessAction";
+import WitnessUpdateDialog from "@/ReactAPM/Pages/EditionComposer/WitnessesPanel/WitnessUpdateDialog";
+import {Changes} from "@/Edition/WitnessDiffCalculator";
 import {UpdateSiglumAction} from "@/ReactAPM/Pages/EditionComposer/Actions/UpdateSiglumAction";
 import {
   UpdateExcludeFromAutoCriticalApparatusStatusAction
@@ -92,6 +96,16 @@ export interface WitnessUpdateStatus {
   updatedWitnessId: string;
 }
 
+interface WitnessUpdateRequest {
+  witnessIndex: number;
+  updateStatus: WitnessUpdateStatus;
+  history: StateHistory<EditionComposerHistoryState>;
+  historyState: EditionComposerHistoryState;
+  stateIndex: number;
+  stateSignature: string;
+  ctData: CtDataInterface;
+}
+
 
 export default function EditionComposer() {
 
@@ -125,9 +139,24 @@ export default function EditionComposer() {
   const [witnessUpdatesCount, setWitnessUpdatesCount] = useState<number | null>(null);
   const [lastCheckForWitnessUpdates, setLastCheckForWitnessUpdates] = useState<number | null>(null);
   const [checkingWitnessUpdates, setCheckingWitnessUpdates] = useState<boolean>(false);
+  const [witnessUpdateRequest, setWitnessUpdateRequest] = useState<WitnessUpdateRequest | null>(null);
 
   const appContext = useContext(AppContext);
   const normalizerRegister = useMemo(() => createStandardNormalizerRegister(ctData?.lang ?? ''), [ctData?.lang]);
+  const getWitnessData = useCallback(async (witnessId: string, automaticNormalizationsApplied: string[]): Promise<WitnessInterface> => {
+    const witnessData = await appContext.apiClient.getWitness(witnessId);
+    witnessData.tokens = CtData.applyNormalizationsToWitnessTokens(
+      witnessData.tokens,
+      normalizerRegister,
+      automaticNormalizationsApplied,
+    );
+    return witnessData;
+  }, [appContext.apiClient, normalizerRegister]);
+  const witnessIdentityKey = ctData === null ? null : JSON.stringify(ctData.witnesses.map(witness => [
+    witness.witnessType,
+    witness.ApmWitnessId,
+    witness.timeStamp,
+  ]));
   const shimWidth = 5;
   const previousRoute = useRef({id, version});
   const actionInProgressRef = useRef(false);
@@ -139,6 +168,7 @@ export default function EditionComposer() {
     previousRoute.current = {id, version};
 
     setComposerStatus(isLoadingNewVersion ? 'loadingNewVersion' : 'loading');
+    setWitnessUpdateRequest(null);
     setErrorMsg('');
     actionInProgressRef.current = false;
     setIsActionInProgress(false);
@@ -242,17 +272,34 @@ export default function EditionComposer() {
 
 
   useEffect(() => {
-    if (ctData === null || witnessUpdatesCount === null) {
+    if (ctData === null || witnessUpdatesCount === null || witnessIdentityKey === null) {
       return;
     }
+    let isCurrentRequest = true;
     setCheckingWitnessUpdates(true);
+    setWitnessUpdates(null);
+    setLastCheckForWitnessUpdates(null);
     checkForWitnessUpdates(ctData).then((result) => {
+      if (!isCurrentRequest) {
+        return;
+      }
       console.log("checkForWitnessUpdates", result);
       setWitnessUpdates(result);
       setLastCheckForWitnessUpdates(Date.now());
-      setCheckingWitnessUpdates(false);
+    }).catch(error => {
+      if (isCurrentRequest) {
+        console.warn('Could not check for witness updates', error);
+        setWitnessUpdates(null);
+      }
+    }).finally(() => {
+      if (isCurrentRequest) {
+        setCheckingWitnessUpdates(false);
+      }
     });
-  }, [witnessUpdatesCount, appContext.apiClient]);
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [witnessUpdatesCount, witnessIdentityKey, appContext.apiClient]);
 
   const checkForWitnessUpdates = async (ctData: CtDataInterface): Promise<WitnessUpdateStatus[]> => {
 
@@ -470,6 +517,48 @@ export default function EditionComposer() {
     }
   };
 
+  const requestWitnessUpdate = (witnessIndex: number) => {
+    if (!canEdit || witnessUpdateRequest !== null || actionInProgressRef.current) {
+      return;
+    }
+    const updateStatus = witnessUpdates?.find(update => update.witnessIndex === witnessIndex);
+    if (updateStatus === undefined || updateStatus.isUpToDate) {
+      return;
+    }
+    const historyState = history.getCurrentState();
+    setWitnessUpdateRequest({
+      witnessIndex,
+      updateStatus,
+      history,
+      historyState,
+      stateIndex: history.getCurrentStateIndex(),
+      stateSignature: history.getCurrentStateSignature(),
+      ctData: deepCopy(historyState.ctData),
+    });
+  };
+
+  const applyWitnessUpdate = async (
+    request: WitnessUpdateRequest,
+    witnessIndex: number,
+    changes: Changes,
+    newWitness: WitnessInterface,
+  ): Promise<boolean> => {
+    if (request.history !== history || request.historyState !== history.getCurrentState() ||
+      request.stateIndex !== history.getCurrentStateIndex() || request.stateSignature !== history.getCurrentStateSignature() ||
+      request.witnessIndex !== witnessIndex) {
+      return false;
+    }
+    const witnessTitle = request.ctData.witnessTitles[witnessIndex] ?? `Witness ${witnessIndex + 1}`;
+    const applied = await runHistoryAction(
+      new UpdateWitnessAction({witnessIndex, witnessTitle, changes, newWitness}),
+      'UpdateWitnessAction',
+    );
+    if (applied) {
+      setWitnessUpdatesCount(count => (count ?? 0) + 1);
+    }
+    return applied;
+  };
+
   const moveWitness = async (witnessIndex: number, direction: 'up' | 'down'): Promise<boolean> => {
     const newWitnessOrder = [...history.getCurrentState().ctData.witnessOrder];
     const currentPosition = newWitnessOrder.indexOf(witnessIndex);
@@ -620,6 +709,7 @@ export default function EditionComposer() {
                                isSiglaGroupValid={isSiglaGroupValid}
                                onMoveWitness={moveWitness}
                                onChangeSiglum={updateSiglum}
+                               onRequestWitnessUpdate={requestWitnessUpdate}
                                onRequestWitnessUpdates={() => !checkingWitnessUpdates && setWitnessUpdatesCount(x => (x ?? 0) + 1)}
                                onChangeExcludeFromAutoCriticalApparatus={updateExcludeFromAutoCriticalApparatusStatus}
                                onChangeIncludeInAutoMarginalFoliation={updateIncludeInAutoMarginalFoliationStatus}
@@ -776,5 +866,15 @@ export default function EditionComposer() {
         {panelsFromSpecs(panelSpecs, 'two')}
       </TabPanel>
     </SplitPanels>
+    {witnessUpdateRequest !== null && <WitnessUpdateDialog
+      key={`${witnessUpdateRequest.witnessIndex}-${witnessUpdateRequest.stateSignature}-${witnessUpdateRequest.updateStatus.updatedWitnessId}`}
+      ctData={witnessUpdateRequest.ctData}
+      witnessIndex={witnessUpdateRequest.witnessIndex}
+      updateStatus={witnessUpdateRequest.updateStatus}
+      getWitnessData={getWitnessData}
+      applyWitnessUpdate={(witnessIndex, changes, newWitness) =>
+        applyWitnessUpdate(witnessUpdateRequest, witnessIndex, changes, newWitness)}
+      onClose={() => setWitnessUpdateRequest(null)}
+    />}
   </div>);
 }

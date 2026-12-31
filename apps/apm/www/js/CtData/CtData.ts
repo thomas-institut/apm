@@ -62,10 +62,10 @@ import {FmtText, fromString, getPlainText} from '@thomas-inst/fmt-text';
 import * as FmtTextTokenType from '@thomas-inst/fmt-text/FmtTextTokenType';
 import {EditionWitnessTokenStringParser} from '../toolbox/EditionWitnessTokenStringParser.js';
 import {trimWhiteSpace} from '../toolbox/Util.js';
-import {Changes} from "@/Edition/WitnessDiffCalculator";
-import {EditionWitnessReferencesCleaner} from "@/CtData/CtDataCleaner/EditionWitnessReferencesCleaner";
-import {getNonTokenItemIndices} from "@/Witness/TranscriptionWitness";
-import {CollationTableConsistencyCleaner} from "@/CtData/CtDataCleaner/CollationTableConsistencyCleaner";
+import {Changes} from "../Edition/WitnessDiffCalculator.js";
+import {EditionWitnessReferencesCleaner} from "./CtDataCleaner/EditionWitnessReferencesCleaner.js";
+import {getNonTokenItemIndices} from "../Witness/TranscriptionWitness.js";
+import {CollationTableConsistencyCleaner} from "./CtDataCleaner/CollationTableConsistencyCleaner.js";
 
 export interface CtCellShift {
   witnessIndex: number;

@@ -19,7 +19,7 @@ interface MockEditionResponse {
     sigla: string[],
     lang: string,
     chunkId: string,
-    witnesses: never[],
+    witnesses: any[],
     witnessTitles: string[],
     witnessOrder: number[],
     siglaGroups: {siglum: string, witnesses: number[]}[],
@@ -32,13 +32,16 @@ interface MockEditionResponse {
   timeStamp: string;
 }
 
-const {mockRouteParams, mockApiClient, mockApparatuses} = vi.hoisted(() => ({
+const {mockRouteParams, mockApiClient, mockApparatuses, mockWitnessDiff} = vi.hoisted(() => ({
   mockRouteParams: {id: '1', version: 'v1' as string | undefined},
   mockApparatuses: [] as {type: string, entries: never[]}[],
   mockApiClient: {
     getSingleChunkData: vi.fn<(tableId: number, version: string) => Promise<MockEditionResponse>>(),
     checkWitnessUpdates: vi.fn<ApmApiClient['checkWitnessUpdates']>(),
+    getWitness: vi.fn<ApmApiClient['getWitness']>(),
+    getEntityIdForDocId: vi.fn<ApmApiClient['getEntityIdForDocId']>(),
   },
+  mockWitnessDiff: vi.fn(),
 }));
 
 vi.mock('react-router', () => ({
@@ -52,6 +55,20 @@ vi.mock('@/CtData/CtData', () => ({
       ctData.title = newTitle;
       return ctData;
     },
+    applyNormalizationsToWitnessTokens: (tokens: unknown[]) => tokens,
+    getColumnsForWitness: () => [],
+    updateWitness: (ctData: {witnesses: unknown[]}, witnessIndex: number, _changes: unknown, newWitness: unknown) => {
+      ctData.witnesses[witnessIndex] = newWitness;
+      return ctData;
+    },
+  },
+}));
+
+vi.mock('@/Edition/WitnessDiffCalculator', () => ({
+  WitnessDiffCalculator: class {
+    getChangesBetweenWitnesses(...args: unknown[]) {
+      return mockWitnessDiff(...args);
+    }
   },
 }));
 
@@ -137,7 +154,15 @@ vi.mock('@/ReactAPM/Pages/EditionComposer/MainTextPanel/MainTextPanel', () => ({
     ])} onMouseLeave={() => onHoverApparatusEntries(null)}>Hover apparatus entries</button>
   </>
 }));
-vi.mock('@/ReactAPM/Pages/EditionComposer/WitnessesPanel/WitnessesPanel', () => ({default: () => null}));
+vi.mock('@/ReactAPM/Pages/EditionComposer/WitnessesPanel/WitnessesPanel', () => ({
+  default: ({witnessUpdates, onRequestWitnessUpdate}: {
+    witnessUpdates: {witnessIndex: number}[] | null,
+    onRequestWitnessUpdate: (witnessIndex: number) => void,
+  }) => <div data-testid="witnesses-panel">
+    {witnessUpdates?.map(update => <button key={update.witnessIndex} data-testid="witness-update"
+                                           onClick={() => onRequestWitnessUpdate(update.witnessIndex)}>Update</button>)}
+  </div>,
+}));
 vi.mock('@/ReactAPM/Pages/EditionComposer/CtPanel/CtPanel', () => ({
   default: ({highlightedTokenRange}: {highlightedTokenRange?: {from: number, to: number} | null}) =>
     <div data-testid="ct-selection" data-from={highlightedTokenRange?.from ?? ''}
@@ -166,10 +191,18 @@ vi.mock('@/ReactAPM/Pages/EditionComposer/AdminPanel/AdminPanel', () => ({
 vi.mock('@/ReactAPM/Components/PreviewPanel/PreviewPanel', () => ({
   default: ({edition}: {edition: {mainText: string}}) => <div data-testid="edition-preview">{edition.mainText}</div>,
 }));
-vi.mock('react-bootstrap', () => ({
-  Spinner: () => <span data-testid="spinner"/>,
-  Button: ({children, ...props}: any) => <button {...props}>{children}</button>,
-}));
+vi.mock('react-bootstrap', () => {
+  const Modal: any = ({show, children}: any) => show ? <div role="dialog">{children}</div> : null;
+  Modal.Header = ({children}: any) => <header>{children}</header>;
+  Modal.Title = ({children}: any) => <h2>{children}</h2>;
+  Modal.Body = ({children}: any) => <div>{children}</div>;
+  Modal.Footer = ({children}: any) => <footer>{children}</footer>;
+  return {
+    Modal,
+    Spinner: () => <span data-testid="spinner"/>,
+    Button: ({children, ...props}: any) => <button {...props}>{children}</button>,
+  };
+});
 
 // @ts-expect-error test-only global binding
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -199,6 +232,29 @@ describe('EditionComposer version changes', () => {
     timeStamp: version,
   });
 
+  const makeWitnessResult = (tableId: number, version: string, witnessId: string): MockEditionResponse => {
+    const result = makeResult(tableId, version);
+    result.ctData.sigla = ['A'];
+    result.ctData.witnesses = [{
+      witnessType: 'fullTx',
+      ApmWitnessId: witnessId,
+      docId: 1,
+      timeStamp: '2024-01-01 00:00:00.000000',
+      tokens: [{tokenType: 'word', tokenClass: 'transcription', text: 'old'}],
+    }];
+    result.ctData.witnessTitles = ['Witness A'];
+    result.ctData.witnessOrder = [0];
+    Object.assign(result.ctData, {
+      collationMatrix: [[0]],
+      groupedColumns: [],
+      automaticNormalizationsApplied: [],
+      customApparatuses: [],
+      schemaVersion: '1.5',
+      archived: false,
+    });
+    return result;
+  };
+
   const renderComposer = () => root.render(
     <AppContext.Provider value={{apiClient: mockApiClient} as unknown as AppContextProps}>
       <EditionComposer/>
@@ -213,6 +269,13 @@ describe('EditionComposer version changes', () => {
     mockApiClient.getSingleChunkData.mockImplementation(async (tableId, version) => makeResult(tableId, version));
     mockApiClient.checkWitnessUpdates.mockReset();
     mockApiClient.checkWitnessUpdates.mockResolvedValue({status: 'OK', message: '', timeStamp: '', witnesses: []});
+    mockApiClient.getWitness.mockReset();
+    mockApiClient.getEntityIdForDocId.mockReset().mockResolvedValue(1);
+    mockWitnessDiff.mockReset().mockReturnValue({
+      tokenConversionArray: [0],
+      nonCtChanges: [],
+      ctChanges: [{type: 'replace', col: 0, currentToken: {text: 'old'}, newToken: {text: 'new'}}],
+    });
 
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -361,6 +424,135 @@ describe('EditionComposer version changes', () => {
     expect(container.querySelector('[data-testid="edition-title"]')?.textContent).toBe('Edited title');
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Reset"]')!.click());
     expect(container.querySelector('[data-testid="edition-title"]')?.textContent).toBe('Edition 1 v1');
+  });
+
+  it('wires the witness update callback to a history action and refreshes witness metadata', async () => {
+    const timeStamp = '2025-01-01 00:00:00.000000';
+    mockApiClient.getSingleChunkData.mockImplementation(async (tableId, version) =>
+      makeWitnessResult(tableId, version, version === 'v2' ? 'witness-2' : 'witness-1'));
+    mockApiClient.checkWitnessUpdates.mockResolvedValue({
+      status: 'OK', message: '', timeStamp,
+      witnesses: [
+        {id: 'witness-1', upToDate: false, justUpdated: false, lastUpdate: timeStamp, updatedWitnessId: 'updated-witness-1'},
+        {id: 'witness-2', upToDate: false, justUpdated: false, lastUpdate: timeStamp, updatedWitnessId: 'updated-witness-2'},
+      ],
+    });
+    mockApiClient.getWitness.mockResolvedValue({
+      witnessType: 'fullTx',
+      ApmWitnessId: 'witness-1',
+      timeStamp,
+      tokens: [{tokenType: 'word', tokenClass: 'transcription', text: 'new'}],
+    });
+
+    await act(async () => renderComposer());
+    expect(container.querySelector('[data-testid="witness-update"]')).not.toBeNull();
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith(['witness-1']);
+
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="witness-update"]')!.click());
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('Calculate Changes');
+    expect(mockApiClient.getWitness).toHaveBeenCalledWith('updated-witness-1');
+
+    await act(async () => {
+      Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('Accept Changes'))?.click();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('[data-testid="session-state-1"]')?.textContent).toBe('Update witness Witness A');
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenCalledTimes(2);
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith(['witness-1']);
+
+    await act(async () => {
+      Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Done!')?.click();
+    });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!.click());
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenCalledTimes(3);
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith(['witness-1']);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Redo"]')!.click());
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenCalledTimes(4);
+
+    await act(async () => {
+      mockRouteParams.version = 'v2';
+      renderComposer();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith(['witness-2']);
+  });
+
+  it('rejects applying a reviewed witness update after history moves', async () => {
+    let resolveWitness!: (witness: any) => void;
+    mockApiClient.getSingleChunkData.mockImplementation(async (tableId, version) => makeWitnessResult(tableId, version, 'witness-1'));
+    mockApiClient.checkWitnessUpdates.mockResolvedValue({
+      status: 'OK', message: '', timeStamp: '2025-01-01 00:00:00.000000',
+      witnesses: [{id: 'witness-1', upToDate: false, justUpdated: false, lastUpdate: '2025-01-01 00:00:00.000000', updatedWitnessId: 'updated-witness-1'}],
+    });
+    mockApiClient.getWitness.mockImplementation(() => new Promise(resolve => {
+      resolveWitness = resolve;
+    }));
+
+    await act(async () => renderComposer());
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="witness-update"]')!.click());
+    expect(mockApiClient.getWitness).toHaveBeenCalledWith('updated-witness-1');
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="confirm-title-edit"]')!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    resolveWitness({
+      witnessType: 'fullTx', ApmWitnessId: 'witness-1', timeStamp: '2025-01-01 00:00:00.000000',
+      tokens: [{tokenType: 'word', tokenClass: 'transcription', text: 'new'}],
+    });
+    await act(async () => await Promise.resolve());
+
+    await act(async () => {
+      Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('Accept Changes'))?.click();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-testid="session-state-1"]')?.textContent).toBe("Update title to 'Edited title'");
+    expect(container.querySelector('.status-fail')?.textContent).toContain('could not be applied');
+    expect(container.querySelector('[data-testid="session-state-2"]')).toBeNull();
+  });
+
+  it('ignores a stale witness-status response after the witness identity changes', async () => {
+    let resolveOldCheck!: (result: any) => void;
+    mockApiClient.getSingleChunkData.mockImplementation(async (tableId, version) =>
+      makeWitnessResult(tableId, version, version === 'v2' ? 'witness-2' : 'witness-1'));
+    mockApiClient.checkWitnessUpdates.mockImplementation(witnessIds => {
+      if (witnessIds[0] === 'witness-1') {
+        return new Promise(resolve => {
+          resolveOldCheck = resolve;
+        });
+      }
+      return Promise.resolve({
+        status: 'OK', message: '', timeStamp: '2025-01-01 00:00:00.000000',
+        witnesses: [{id: 'witness-2', upToDate: false, justUpdated: false,
+          lastUpdate: '2025-01-01 00:00:00.000000', updatedWitnessId: 'updated-witness-2'}],
+      });
+    });
+    mockApiClient.getWitness.mockResolvedValue({
+      witnessType: 'fullTx', ApmWitnessId: 'witness-2', timeStamp: '2025-01-01 00:00:00.000000',
+      tokens: [{tokenType: 'word', tokenClass: 'transcription', text: 'new'}],
+    });
+
+    await act(async () => renderComposer());
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith(['witness-1']);
+    await act(async () => {
+      mockRouteParams.version = 'v2';
+      renderComposer();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith(['witness-2']);
+
+    resolveOldCheck({
+      status: 'OK', message: '', timeStamp: '2024-01-01 00:00:00.000000',
+      witnesses: [{id: 'witness-1', upToDate: false, justUpdated: false,
+        lastUpdate: '2024-01-01 00:00:00.000000', updatedWitnessId: 'stale-witness-update'}],
+    });
+    await act(async () => await Promise.resolve());
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="witness-update"]')!.click());
+
+    expect(mockApiClient.getWitness).toHaveBeenCalledWith('updated-witness-2');
   });
 
   it('does not send invalid titles to the action', async () => {

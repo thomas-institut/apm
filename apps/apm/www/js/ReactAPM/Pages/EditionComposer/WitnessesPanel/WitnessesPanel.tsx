@@ -1,6 +1,6 @@
 import {ArrowDown, ArrowUp, ExclamationTriangle} from 'react-bootstrap-icons';
 import {Button} from 'react-bootstrap';
-import {SiglaGroupInterface} from '@/CtData/CtDataInterface';
+import {ColumnInformation, SiglaGroupInterface} from '@/CtData/CtDataInterface';
 import EditableTextField from '@/ReactAPM/Components/EditableTextField';
 import NiceTable, {NiceTableColumnDef} from '@/ReactAPM/Components/NiceTable/NiceTable';
 import NiceToggle from '@/ReactAPM/Components/NiceToggle/NiceToggle';
@@ -14,11 +14,13 @@ import WitnessUpdateInfo from "@/ReactAPM/Pages/EditionComposer/WitnessesPanel/W
 
 export interface EditionWitnessData {
   witnessIndex: number;
+  position: number;
   type: string;
   siglum: string;
   entityId: number;
   title: string;
   timeStamp: string;
+  columns: ColumnInformation[]
   excludeFromAutoCriticalApparatus: boolean;
   includeInAutoMarginalFoliation: boolean;
 }
@@ -67,9 +69,28 @@ export default function WitnessesPanel({
     return <div>Loading witness data...</div>
   }
 
-  const displayedWitnesses = editionWitnessIndex === null ? witnesses : witnesses.filter(
-    witness => witness.witnessIndex !== editionWitnessIndex
-  );
+  const displayedWitnesses = (editionWitnessIndex === null ? witnesses : witnesses.filter(
+    witness => witness.witnessIndex !== editionWitnessIndex))
+  .sort((a, b) => a.position - b.position);
+
+  const WitnessPageInfo = (witness: EditionWitnessData) => {
+    if (witness.type !== WitnessType.FULL_TX) {
+      return <></>;
+    }
+    return <>
+      {witness.columns.map( (col, index) => {
+        if (col.numCols === undefined || col.docId === undefined) {
+          return <></>;
+        }
+        if (col.numCols < 1) {
+          return <></>;
+        }
+        const label = col.numCols === 1 ? `${col.foliation}` : `${col.foliation}:${col.column}`
+        return <EntityLink key={index} type={'docPage'} id={col.docId} secondaryId={col.seq} label={label} openInNewTab={true}/>
+      })}
+    </>
+  }
+
 
   const witnessColumnDefs: NiceTableColumnDef<EditionWitnessData>[] = [
     {
@@ -87,8 +108,9 @@ export default function WitnessesPanel({
     },
     {
       key: 'pages',
-      title: '',
-      cellContent: witness => <>{witness.type === WitnessType.FULL_TX ? 'Pages will be here' : ''}</>
+      title: 'Pages',
+      tdClassName: 'witness-page-info',
+      cellContent: w => WitnessPageInfo(w)
     },
     {
       key: 'version',
@@ -126,24 +148,24 @@ export default function WitnessesPanel({
     {
       key: 'criticalApparatus',
       title: 'Crit. App',
-      cellContent: witness => <NiceToggle
+      cellContent: witness => witness.type === WitnessType.FULL_TX ?<NiceToggle
         isOn={witness.excludeFromAutoCriticalApparatus}
         on="EXCLUDED"
         off="AUTO"
         onTitle={`Click to include ${witness.title} in the automatic critical apparatus`}
         offTitle={`Click to exclude ${witness.title} from the automatic critical apparatus`}
         onClick={disabled ? undefined : newStatus => onChangeExcludeFromAutoCriticalApparatus(witness.witnessIndex, newStatus)}
-      />
+      /> : <></>,
     },
     {
       key: 'marginalFoliation',
       title: 'Marg. Fol.',
-      cellContent: witness => <NiceToggle
+      cellContent: witness => witness.type === WitnessType.FULL_TX ? <NiceToggle
         isOn={witness.includeInAutoMarginalFoliation}
         onTitle={`Click to exclude ${witness.title} from auto marginal foliation`}
         offTitle={`Click to include ${witness.title} in auto marginal foliation`}
         onClick={disabled ? undefined : newStatus => onChangeIncludeInAutoMarginalFoliation(witness.witnessIndex, newStatus)}
-      />
+      /> : <></>,
     },
     {
       key: 'updateStatus',

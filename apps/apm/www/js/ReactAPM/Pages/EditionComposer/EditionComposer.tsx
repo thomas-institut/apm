@@ -6,6 +6,7 @@ import {Button, Spinner} from "react-bootstrap";
 import {Arrow90degLeft, Arrow90degRight, ArrowCounterclockwise, Save} from "react-bootstrap-icons";
 import {AppContext} from "@/ReactAPM/App";
 import {
+  ColumnInformation,
   CtDataInterface,
   CustomApparatusEntryInterface,
   CustomApparatusInterface,
@@ -214,7 +215,7 @@ export default function EditionComposer() {
         setIsLatestVersion(result.isLatestVersion);
         setVersionTimeStamp(result.timeStamp);
         setComposerStatus('loaded');
-        setWitnessUpdatesCount( x => (x ?? 0) + 1);
+        setWitnessUpdatesCount(x => (x ?? 0) + 1);
       } catch (error) {
         console.warn(`Error cleaning CT data for edition ${id}:`, error);
         // @ts-ignore
@@ -233,7 +234,7 @@ export default function EditionComposer() {
   }, [id, version, appContext.apiClient]);
 
   useEffect(() => {
-    getOrderedEditionWitnessData(ctData).then((result) => {
+    getEditionWitnessData(ctData).then((result) => {
       setOrderedWitnesses(result);
     })
   }, [ctData?.witnesses, ctData?.witnessOrder, appContext.apiClient]);
@@ -276,7 +277,7 @@ export default function EditionComposer() {
   }
 
 
-  const getOrderedEditionWitnessData = async (ctData: CtDataInterface | null): Promise<EditionWitnessData[] | null> => {
+  const getEditionWitnessData = async (ctData: CtDataInterface | null): Promise<EditionWitnessData[] | null> => {
     if (ctData === null) {
       return null;
     }
@@ -287,6 +288,7 @@ export default function EditionComposer() {
       const witness = ctData.witnesses[witnessIndex];
       const type = witness.witnessType;
       let entityId = -1;
+      let colInfo: ColumnInformation[] = [];
 
       switch (type) {
         case WitnessType.SOURCE:
@@ -296,14 +298,26 @@ export default function EditionComposer() {
 
         case WitnessType.FULL_TX:
           entityId = witness.docId ?? -1;
-          entityId = await appContext.apiClient.getEntityIdForDocId(entityId)
+          entityId = await appContext.apiClient.getEntityIdForDocId(entityId);
+          colInfo = CtData.getColumnsForWitness(ctData, witnessIndex);
+          for (let colIdx = 0; colIdx < colInfo.length; colIdx++) {
+            const col = colInfo[colIdx];
+            col.docId = entityId;
+            const pageInfo = await appContext.apiClient.getPageInfo(col.pageId);
+            col.seq = pageInfo.sequence;
+            col.numCols = pageInfo.numCols;
+            col.foliation = pageInfo.foliation;
+          }
           break;
       }
 
+
       orderedWitnessData.push({
         witnessIndex,
+        position: i,
         siglum: ctData.sigla[witnessIndex],
         title: ctData.witnessTitles[witnessIndex],
+        columns: colInfo,
         type: type,
         entityId: entityId,
         timeStamp: witness.timeStamp ?? '',
@@ -604,7 +618,7 @@ export default function EditionComposer() {
                                isSiglaGroupValid={isSiglaGroupValid}
                                onMoveWitness={moveWitness}
                                onChangeSiglum={updateSiglum}
-                               onRequestWitnessUpdates={ () => !checkingWitnessUpdates && setWitnessUpdatesCount( x => (x ?? 0) + 1)}
+                               onRequestWitnessUpdates={() => !checkingWitnessUpdates && setWitnessUpdatesCount(x => (x ?? 0) + 1)}
                                onChangeExcludeFromAutoCriticalApparatus={updateExcludeFromAutoCriticalApparatusStatus}
                                onChangeIncludeInAutoMarginalFoliation={updateIncludeInAutoMarginalFoliationStatus}
                                onDeleteSiglaGroup={deleteSiglaGroup}

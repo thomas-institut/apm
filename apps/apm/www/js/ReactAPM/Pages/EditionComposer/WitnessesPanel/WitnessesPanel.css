@@ -27,6 +27,12 @@
         }
     }
 
+    td.witness-page-info {
+        a {
+            margin-right: 0.5em;
+        }
+    }
+
     span.out-of-date {
         display: flex;
         align-items: center;

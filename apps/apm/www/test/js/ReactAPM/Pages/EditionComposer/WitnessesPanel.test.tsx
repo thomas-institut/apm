@@ -6,6 +6,8 @@ import React, {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {describe, expect, it, vi} from 'vitest';
 import WitnessesPanel from '@/ReactAPM/Pages/EditionComposer/WitnessesPanel/WitnessesPanel';
+import type {EditionWitnessData} from '@/ReactAPM/Pages/EditionComposer/WitnessesPanel/WitnessesPanel';
+import * as WitnessType from '@/Witness/WitnessType';
 
 vi.mock('@/ReactAPM/Components/EditableTextField', () => ({
   default: ({text, validator, onConfirm}: {
@@ -36,6 +38,27 @@ vi.mock('@/ReactAPM/Components/SiglaGroupsPanel/SiglaGroupsPanel', () => ({
 // @ts-expect-error test-only global binding
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+const makeWitness = (
+  witnessIndex: number,
+  position: number,
+  siglum: string,
+  title: string,
+  type: string = WitnessType.FULL_TX,
+  excludeFromAutoCriticalApparatus = false,
+  includeInAutoMarginalFoliation = false,
+): EditionWitnessData => ({
+  witnessIndex,
+  position,
+  type,
+  siglum,
+  entityId: witnessIndex + 1,
+  title,
+  timeStamp: '2025-01-01 00:00:00.000000',
+  columns: [],
+  excludeFromAutoCriticalApparatus,
+  includeInAutoMarginalFoliation,
+});
+
 describe('EditionComposer WitnessesPanel', () => {
   it('shows witnesses in supplied order and delegates row edits by CtData witness index', async () => {
     document.body.innerHTML = '<div id="root"></div>';
@@ -50,28 +73,13 @@ describe('EditionComposer WitnessesPanel', () => {
     await act(async () => {
       root.render(<WitnessesPanel
         witnesses={[
-          {
-            witnessIndex: 2,
-            siglum: 'C',
-            title: 'Witness C',
-            excludeFromAutoCriticalApparatus: true,
-            includeInAutoMarginalFoliation: false,
-          },
-          {
-            witnessIndex: 0,
-            siglum: 'A',
-            title: 'Witness A',
-            excludeFromAutoCriticalApparatus: false,
-            includeInAutoMarginalFoliation: true,
-          },
-          {
-            witnessIndex: 1,
-            siglum: 'B',
-            title: 'Witness B',
-            excludeFromAutoCriticalApparatus: false,
-            includeInAutoMarginalFoliation: false,
-          }
+          makeWitness(2, 2, 'C', 'Witness C', WitnessType.EDITION, true),
+          makeWitness(0, 0, 'A', 'Witness A', WitnessType.FULL_TX, false, true),
+          makeWitness(1, 1, 'B', 'Witness B'),
         ]}
+        witnessUpdates={[]}
+        checkingWitnessUpdates={false}
+        lastCheckForWitnessUpdates={null}
         editionWitnessIndex={2}
         sigla={['A', 'B', 'C']}
         siglaGroups={[]}
@@ -121,10 +129,13 @@ describe('EditionComposer WitnessesPanel', () => {
     await act(async () => {
       root.render(<WitnessesPanel
         witnesses={[
-          {witnessIndex: 2, siglum: 'C', title: 'Edition Witness', excludeFromAutoCriticalApparatus: false, includeInAutoMarginalFoliation: false},
-          {witnessIndex: 0, siglum: 'A', title: 'Witness A', excludeFromAutoCriticalApparatus: false, includeInAutoMarginalFoliation: false},
-          {witnessIndex: 1, siglum: 'B', title: 'Witness B', excludeFromAutoCriticalApparatus: true, includeInAutoMarginalFoliation: false}
+          makeWitness(2, 2, 'C', 'Edition Witness', WitnessType.EDITION),
+          makeWitness(0, 0, 'A', 'Witness A'),
+          makeWitness(1, 1, 'B', 'Witness B', WitnessType.FULL_TX, true),
         ]}
+        witnessUpdates={[]}
+        checkingWitnessUpdates={false}
+        lastCheckForWitnessUpdates={null}
         editionWitnessIndex={2}
         sigla={['A', 'B', 'C']}
         siglaGroups={[]}
@@ -152,4 +163,47 @@ describe('EditionComposer WitnessesPanel', () => {
     await act(async () => root.unmount());
     container.remove();
   });
+
+  it.each([WitnessType.SOURCE, WitnessType.PARTIAL_TX, WitnessType.EDITION])(
+    'omits critical apparatus and marginal foliation toggles for %s witnesses',
+    async type => {
+      document.body.innerHTML = '<div id="root"></div>';
+      const container = document.getElementById('root')!;
+      const root = createRoot(container);
+
+      await act(async () => {
+        root.render(<WitnessesPanel
+          witnesses={[
+            makeWitness(0, 0, 'F', 'Full text witness'),
+            makeWitness(1, 1, 'N', 'Non-full text witness', type),
+          ]}
+          witnessUpdates={[]}
+          checkingWitnessUpdates={false}
+          lastCheckForWitnessUpdates={null}
+          editionWitnessIndex={null}
+          sigla={['F', 'N']}
+          siglaGroups={[]}
+          isSiglumValid={() => true}
+          isSiglaGroupValid={() => true}
+          onMoveWitness={() => true}
+          onChangeSiglum={() => true}
+          onChangeExcludeFromAutoCriticalApparatus={() => true}
+          onChangeIncludeInAutoMarginalFoliation={() => true}
+          onDeleteSiglaGroup={() => true}
+          onChangeSiglaGroup={() => true}
+        />);
+      });
+
+      const rows = container.querySelectorAll('tbody tr');
+      const fullTextRow = Array.from(rows).find(row => row.textContent?.includes('Full text witness'))!;
+      const nonFullTextRow = Array.from(rows).find(row => row.textContent?.includes('Non-full text witness'))!;
+      expect(fullTextRow.querySelector('[title="Click to exclude Full text witness from the automatic critical apparatus"]')).not.toBeNull();
+      expect(fullTextRow.querySelector('[title="Click to include Full text witness in auto marginal foliation"]')).not.toBeNull();
+      expect(nonFullTextRow.querySelector('[title*="automatic critical apparatus"]')).toBeNull();
+      expect(nonFullTextRow.querySelector('[title*="marginal foliation"]')).toBeNull();
+
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  );
 });

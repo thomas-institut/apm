@@ -885,7 +885,7 @@ export class EditionComposer extends ApmPage {
   }
 
   genGetPageInfo() {
-    return (pageIds: string[]): Promise<any> => {
+    return (pageIds: number[]): Promise<any> => {
       return new Promise(async (resolve, reject) => {
 
         let pageIdsToGetFromServer = [];

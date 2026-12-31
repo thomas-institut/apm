@@ -256,7 +256,7 @@ export class CtData {
    * Returns the pageIds used in every witness in ctData
    * @param {CtDataInterface}ctData
    */
-  static getPageIds(ctData: CtDataInterface): any[] {
+  static getPageIds(ctData: CtDataInterface): number[][] {
     return ctData.witnesses.map((witness, index) => {
       if (witness.witnessType !== FULL_TX) {
         return [];

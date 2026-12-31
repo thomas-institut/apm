@@ -60,7 +60,7 @@ interface WitnessInfoPanelOptions extends PanelOptions {
   saveSiglaPreset: (apiCallData: any) => Promise<any>;
   onSiglaChange: (newSigla: string[]) => Promise<void>;
   onWitnessOrderChange: (newOrder: number[]) => Promise<void>;
-  getPageInfo: (pageIds: string[]) => Promise<any>;
+  getPageInfo: (pageIds: number[]) => Promise<any>;
   // getPageUrl: (docId: string, seq: number, column: number) => string;
   getWitnessData: (witnessId: string) => Promise<any>;
   updateWitness: (witnessIndex: number, changeData: any, newWitness: any) => Promise<boolean>;
@@ -84,7 +84,7 @@ export class WitnessInfoPanel extends Panel {
   private readonly onSiglaChange: (newSigla: string[]) => Promise<void>;
   private readonly onCtDataChange: (ctData: CtDataInterface) => Promise<void>;
   private readonly onWitnessOrderChange: (newOrder: number[]) => Promise<void>;
-  private readonly getPageInfo: (pageIds: string[]) => Promise<any[]>;
+  private readonly getPageInfo: (pageIds: number[]) => Promise<any[]>;
   private readonly getWitnessData: (witnessId: string) => Promise<any>;
   private readonly updateWitness: (witnessIndex: number, changeData: any, newWitness: any) => Promise<boolean>;
   private readonly fetchSources: () => Promise<any>;
@@ -159,7 +159,7 @@ export class WitnessInfoPanel extends Panel {
 
   async updatePageInfo(): Promise<void> {
     let pageIds = CtData.getPageIds(this.ctData);
-    let allPageIds = flatten(pageIds);
+    let allPageIds: number[] = flatten(pageIds);
     let pageInfoArray = await this.getPageInfo(allPageIds);
     // fix docIds
     for (let i = 0; i < pageInfoArray.length; i++) {
@@ -184,17 +184,17 @@ export class WitnessInfoPanel extends Panel {
         }).sort((colA, colB) => {
           // TODO: Check if this is correct
           // 2. Sort by page sequence and column
-          if (colA["seq"] !== colB["seq"]) {
+          if (colA.seq !== colB.seq) {
             return (colA.seq ?? 0) - (colB.seq ?? 0);
           }
           return colA.column - colB.column;
         }).map((colWithInfo) => {
           // 3. Build page info html
-          if (colWithInfo["docId"] === undefined) {
+          if (colWithInfo.docId === undefined) {
             // this means that there was no page info
             return '';
           }
-          if (colWithInfo["numCols"] === 1) {
+          if (colWithInfo.numCols === 1) {
             let pageUrl = urlGen.sitePageView(colWithInfo.docId, colWithInfo.seq ?? 0, 0);
             if (pageUrl === '') {
               return colWithInfo.foliation;

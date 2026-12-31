@@ -45,6 +45,7 @@ interface WitnessesPanelProps {
   onDeleteSiglaGroup: (siglaGroupIndex: number) => boolean | Promise<boolean>;
   onChangeSiglaGroup: (siglaGroupIndex: number, newGroup: SiglaGroupInterface) => boolean | Promise<boolean>;
   onRequestWitnessUpdates?: () => void;
+  onRequestWitnessUpdate?: (witnessIndex: number) => void;
 }
 
 export default function WitnessesPanel({
@@ -62,7 +63,8 @@ export default function WitnessesPanel({
                                          onChangeExcludeFromAutoCriticalApparatus,
                                          onChangeIncludeInAutoMarginalFoliation,
                                          onDeleteSiglaGroup,
-                                         onChangeSiglaGroup
+                                         onChangeSiglaGroup,
+                                         onRequestWitnessUpdate,
                                        }: WitnessesPanelProps) {
 
   if (witnesses === null) {
@@ -170,6 +172,7 @@ export default function WitnessesPanel({
     {
       key: 'updateStatus',
       title: '',
+      tdClassName: 'update-status',
       cellContent: witness => {
         if (witness.type !== WitnessType.FULL_TX) {
           return <></>;
@@ -185,8 +188,11 @@ export default function WitnessesPanel({
         if (updateInfo.isUpToDate) {
           return <></>;
         }
-        return <span
-          className={'out-of-date'}><ExclamationTriangle/> Last Version: {ApmFormats.timeString(updateInfo.lastVersionTimeStamp)}</span>
+        return <><span
+          className={'out-of-date'}><ExclamationTriangle/> Last Version: {ApmFormats.timeString(updateInfo.lastVersionTimeStamp)}
+        </span>
+          <Button variant='outline-secondary' size='sm' onClick={() => onRequestWitnessUpdate?.(witness.witnessIndex)}>Update</Button>
+        </>;
       }
     }
   ];

@@ -33,6 +33,16 @@
         }
     }
 
+    td.update-status {
+        display: flex;
+        gap: 0.5em;
+        flex-direction: row;
+        button {
+            font-size: 0.8em;
+            padding: 0.25em;
+        }
+    }
+
     span.out-of-date {
         display: flex;
         align-items: center;

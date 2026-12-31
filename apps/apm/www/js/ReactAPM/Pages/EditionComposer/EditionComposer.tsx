@@ -89,6 +89,7 @@ export interface WitnessUpdateStatus {
   witnessIndex: number;
   isUpToDate: boolean;
   lastVersionTimeStamp: string;
+  updatedWitnessId: string;
 }
 
 
@@ -269,7 +270,8 @@ export default function EditionComposer() {
         updates.push({
           witnessIndex: i,
           isUpToDate: updateStatus.upToDate,
-          lastVersionTimeStamp: updateStatus.lastUpdate
+          lastVersionTimeStamp: updateStatus.lastUpdate,
+          updatedWitnessId: updateStatus.updatedWitnessId,
         });
       }
     }

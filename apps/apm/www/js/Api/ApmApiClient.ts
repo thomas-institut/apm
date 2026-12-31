@@ -69,6 +69,8 @@ import {
 } from "@/Api/DataSchema/ApiMceData";
 import {OperationalError} from "@/lib/Error/SystemError";
 import {MceData} from "@/MceData/MceData";
+import {ApiWitnessDataResponse} from "@/Api/DataSchema/WitnessData";
+import {WitnessInterface} from "@/CtData/CtDataInterface";
 
 const TtlOneMinute = 60; // 1 minute
 const TtlOneHour = 3600; // 1 hour
@@ -357,6 +359,11 @@ export class ApmApiClient {
 
   async getPageInfo(pageId: number): Promise<PageInfo> {
     return this.get(urlGen.apiDocumentsGetPageInfo(pageId), false, TtlOneHour);
+  }
+
+  async getWitness(witnessId: string): Promise<WitnessInterface> {
+    const resp = await this.get(urlGen.apiWitnessGet(witnessId, 'standardData'), false, TtlOneHour) as ApiWitnessDataResponse;
+    return resp.witnessData;
   }
 
   async getDocumentInfo(docId: number, withPageIds: boolean = false, withFullPageInfo: boolean = false, forceGet: boolean = false): Promise<DocInfo> {

@@ -68,7 +68,6 @@ import {urlGen} from '@/pages/common/SiteUrlGen';
 import {DataId_EC_ViewOptions} from '@/constants/WebStorageDataId';
 import {CtDataInterface, NonTokenItemIndex, WitnessInterface} from "@/CtData/CtDataInterface";
 import {getNonTokenItemIndices} from "@/Witness/TranscriptionWitness";
-import {FULL_TX} from "@/Witness/WitnessType";
 import {PersonEssentialData} from "@/Api/DataSchema/ApiPeople";
 import {WorkData} from "@/Api/DataSchema/ApiWorks";
 import {CtVersionInfo} from "@/Api/DataSchema/ApiCollationTable";
@@ -393,7 +392,7 @@ export class EditionComposer extends ApmPage {
       onSiglaChange: this.genOnSiglaChange(),
       onCtDataChange: this.genOnCtDataChange('witnessInfoPanel'),
       updateWitness: this.genUpdateWitness(),
-      getWitnessData: this.genGetWitnessData(),
+      getWitnessData: id => this.getWitnessData(id),
       fetchSiglaPresets: this.genFetchSiglaPresets(),
       fetchSources: this.genFetchSources(),
       addEditionSources: this.genAddEditionSources(),
@@ -765,27 +764,10 @@ export class EditionComposer extends ApmPage {
     };
   }
 
-  genGetWitnessData() {
-    return (witnessId: string) => {
-      return new Promise((resolve, reject) => {
-        let apiUrl = urlGen.apiWitnessGet(witnessId, 'standardData');
-        $.get(apiUrl).then((resp) => {
-          // got witness data
-          // normalize its tokens first
-          let witnessData = resp['witnessData'];
-          witnessData['tokens'] = CtData.applyNormalizationsToWitnessTokens(witnessData['tokens'], this.normalizerRegister, this.ctData['automaticNormalizationsApplied']);
-
-          resolve(witnessData);
-        }).fail((resp: any) => {
-          let errorMsg = `Server status ${resp.status}`;
-          if (resp.responseJSON !== undefined) {
-            errorMsg += `, error message: '${resp.responseJSON.error}'`;
-          }
-          console.warn(`Error getting witness data ${witnessId} from server: ${errorMsg}`);
-          reject(`Server communication error`);
-        });
-      });
-    };
+  async getWitnessData(witnessId: string) : Promise<WitnessInterface> {
+    const witnessData = await this.apiClient.getWitness(witnessId);
+    witnessData.tokens = CtData.applyNormalizationsToWitnessTokens(witnessData.tokens, this.normalizerRegister, this.ctData.automaticNormalizationsApplied);
+    return witnessData;
   }
 
   genUpdateWitness() {

@@ -235,6 +235,13 @@
     }
 
 
+
+
+
+}
+
+div.status-done {
+    color: green;
 }
 
 @keyframes mce-composer-bug-flash {

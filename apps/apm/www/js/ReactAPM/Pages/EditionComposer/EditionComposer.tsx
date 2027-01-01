@@ -221,7 +221,8 @@ export default function EditionComposer() {
         result = await appContext.apiClient.getSingleChunkData(tableId, version ?? '');
       } catch (error) {
         if (isCurrentRequest) {
-          setErrorMsg('Failed to load edition data');
+          setErrorMsg(`Failed to load edition: ${error}`);
+          console.error(error);
           setComposerStatus('error');
         }
         return;

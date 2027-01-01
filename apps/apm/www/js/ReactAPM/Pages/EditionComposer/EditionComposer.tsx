@@ -72,6 +72,7 @@ import {EditMainTextAction} from "@/ReactAPM/Pages/EditionComposer/Actions/EditM
 import {applyAutomaticNormalizationsToWitnessToken, MainTextEditChange} from "@/Edition/MainTextEditChanges";
 import {WitnessToken} from "@/Witness/WitnessToken";
 import * as WitnessType from '@/Witness/WitnessType';
+import {ApiTypesetPdfRequestData} from "@/Api/DataSchema/ApiPdfUrl";
 
 type ComposerStatus = 'start' | 'loading' | 'loadingNewVersion' | 'error' | 'loaded';
 
@@ -648,6 +649,14 @@ export default function EditionComposer() {
     return true;
   };
 
+  const getPdfUrl = async (data: ApiTypesetPdfRequestData) => {
+    const apiResponse = await appContext.apiClient.getPdfDownloadUrl(data);
+    if (apiResponse.url !== null) {
+      return apiResponse.url;
+    }
+    throw apiResponse.errorMsg;
+  };
+
   const visiblePanelTwoTabKey = activeTabPanelTwo ?? (edition.apparatuses.length > 0
     ? `apparatus-${edition.apparatuses[0].type}`
     : 'preview');
@@ -760,7 +769,7 @@ export default function EditionComposer() {
       title: 'Preview',
       tabDescription: 'Preview of the typeset edition',
       tabbable: true,
-      content: <PreviewPanel editionKey={`edition-${id}`} edition={edition} getPdfUrl={async () => ''}/>
+      content: <PreviewPanel editionKey={`edition-${id}`} edition={edition} getPdfUrl={getPdfUrl}/>
     }
   );
 

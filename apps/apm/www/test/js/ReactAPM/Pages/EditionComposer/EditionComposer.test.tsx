@@ -88,7 +88,8 @@ vi.mock('@/ReactAPM/Components/PanelUI/PanelSpec', () => ({
 }));
 
 vi.mock('@/ReactAPM/Components/PanelUI/SplitPanels', () => ({
-  default: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
+  default: ({children, direction}: {children: React.ReactNode, direction: 'horizontal' | 'vertical'}) =>
+    <div data-testid="split-panels" data-direction={direction}>{children}</div>,
 }));
 
 vi.mock('@/ReactAPM/Components/PanelUI/TabPanel', () => ({
@@ -191,7 +192,8 @@ vi.mock('@/ReactAPM/Pages/EditionComposer/AdminPanel/AdminPanel', () => ({
 vi.mock('@/ReactAPM/Components/PreviewPanel/PreviewPanel', () => ({
   default: ({edition}: {edition: {mainText: string}}) => <div data-testid="edition-preview">{edition.mainText}</div>,
 }));
-vi.mock('react-bootstrap', () => {
+vi.mock('react-bootstrap', async () => {
+  const {default: Popover} = await import('react-bootstrap/Popover');
   const Modal: any = ({show, children}: any) => show ? <div role="dialog">{children}</div> : null;
   const FormControl = ({as, ...props}: any) => as === 'textarea' ? <textarea {...props}/> : <input {...props}/>;
   const OverlayTrigger = ({children, overlay, show, trigger, onToggle, ...inheritedChildProps}: any) => {
@@ -214,6 +216,16 @@ vi.mock('react-bootstrap', () => {
         onToggle?.(false);
       };
     }
+    if (trigger?.includes('click')) {
+      childProps.onClick = (event: React.MouseEvent) => {
+        children.props.onClick?.(event);
+        if (show === undefined) {
+          setUncontrolledShow(!visible);
+        }
+        onToggle?.(!visible);
+      };
+    }
+    delete childProps.rootClose;
     return <>{React.cloneElement(children, childProps)}{visible && overlay}</>;
   };
   Modal.Header = ({children}: any) => <header>{children}</header>;
@@ -224,6 +236,7 @@ vi.mock('react-bootstrap', () => {
     Modal,
     Form: {Control: FormControl},
     OverlayTrigger,
+    Popover,
     Spinner: () => <span data-testid="spinner"/>,
     Button: ({children, ...props}: any) => <button {...props}>{children}</button>,
   };
@@ -383,6 +396,49 @@ describe('EditionComposer version changes', () => {
     expect(tabPanels[1].dataset.activeTab).toBe('preview');
     expect(mockApiClient.checkWitnessUpdates).toHaveBeenCalledTimes(2);
     expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith([]);
+  });
+
+  it.each([false, true])('changes layout orientation without editing the edition (archived: %s)', async (archived) => {
+    const result = makeResult(1, 'v1');
+    result.ctData.archived = archived;
+    mockApiClient.getSingleChunkData.mockResolvedValue(result);
+    await act(async () => renderComposer());
+
+    const splitPanels = container.querySelector<HTMLElement>('[data-testid="split-panels"]')!;
+    const settingsButton = container.querySelector<HTMLElement>('[aria-label="Settings"]')!;
+    expect(splitPanels.dataset.direction).toBe('vertical');
+    expect(container.querySelector('.settings-popover')).toBeNull();
+
+    await act(async () => {
+      settingsButton.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    });
+    const popover = container.querySelector<HTMLElement>('.settings-popover')!;
+    expect(popover.textContent).toContain('Editor Settings');
+    expect(popover.querySelectorAll('.setting-item')).toHaveLength(1);
+    expect(popover.querySelector('.label')?.textContent).toBe('Layout Orientation');
+    expect(popover.querySelector('.mt-selected')?.textContent).toBe('Vertical');
+    const options = popover.querySelectorAll<HTMLElement>('.mt-option');
+
+    await act(async () => options[1].click());
+    expect(splitPanels.dataset.direction).toBe('horizontal');
+    expect(popover.querySelector('.mt-selected')?.textContent).toBe('Horizontal');
+
+    await act(async () => {
+      settingsButton.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    });
+    expect(container.querySelector('.settings-popover')).toBeNull();
+    expect(splitPanels.dataset.direction).toBe('horizontal');
+    await act(async () => {
+      settingsButton.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    });
+    expect(container.querySelector('.settings-popover .mt-selected')?.textContent).toBe('Horizontal');
+
+    await act(async () => container.querySelector<HTMLElement>('.settings-popover .mt-option')!.click());
+    expect(splitPanels.dataset.direction).toBe('vertical');
+    expect(container.querySelector('.settings-popover .mt-selected')?.textContent).toBe('Vertical');
+    expect(container.querySelector('[data-testid="edition-title"]')?.textContent).toBe('Edition 1 v1');
+    expect(container.querySelector('[data-testid="session-state-1"]')).toBeNull();
+    expect(container.querySelector<HTMLElement>('.controls .icon-btn')?.className).toContain('disabled');
   });
 
   it('confirms session changes before logging a save request', async () => {

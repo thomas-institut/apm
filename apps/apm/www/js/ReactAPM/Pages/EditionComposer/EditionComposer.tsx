@@ -2,10 +2,11 @@ import {useParams} from "react-router";
 import './EditionComposer.css';
 import {StatusPage} from "@/ReactAPM/Components/StatusPage/StatusPage";
 import {useCallback, useContext, useEffect, useMemo, useRef, useState} from "react";
-import {Button, Spinner} from "react-bootstrap";
-import {Arrow90degLeft, Arrow90degRight, ArrowCounterclockwise} from "react-bootstrap-icons";
+import {Button, OverlayTrigger, Popover, Spinner} from "react-bootstrap";
+import {Arrow90degLeft, Arrow90degRight, ArrowCounterclockwise, Gear} from "react-bootstrap-icons";
 import {AppContext} from "@/ReactAPM/App";
 import ComposerSaveButton from "@/ReactAPM/Components/ComposerSaveButton";
+import MultiToggle from "@/ReactAPM/Components/MultiToggle/MultiToggle";
 import {
   ColumnInformation,
   CtDataInterface,
@@ -116,6 +117,7 @@ export default function EditionComposer() {
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [ctData, setCtData] = useState<CtDataInterface | null>(null);
   const [edition, setEdition] = useState<Edition | null>(null);
+  const [layoutOrientation, setLayoutOrientation] = useState<'horizontal' | 'vertical'>('vertical');
   const [versions, setVersions] = useState<CtVersionInfo[]>([]);
   const [isLatestVersion, setIsLatestVersion] = useState<boolean | null>(null);
   const [mainTextIndexToLineNumberMap, setMainTextIndexToLineNumberMap] = useState<MainTextIndexToLineMap | null>(null);
@@ -825,6 +827,25 @@ export default function EditionComposer() {
                          loadingNewVersion={composerStatus === 'loadingNewVersion'}/>
   });
 
+  const settingsPopover = (
+    <Popover id="settings-popover" className="settings-popover">
+      <Popover.Header as="h3">Editor Settings</Popover.Header>
+      <Popover.Body>
+        <div className="setting-item">
+          <div className="label">Layout Orientation</div>
+          <MultiToggle
+            options={[
+              {key: 'vertical', label: 'Vertical'},
+              {key: 'horizontal', label: 'Horizontal'}
+            ]}
+            selected={layoutOrientation}
+            onChange={(key) => setLayoutOrientation(key as 'horizontal' | 'vertical')}
+          />
+        </div>
+      </Popover.Body>
+    </Popover>
+  );
+
   return (<div className="ec-composer">
     <div className="header">
       <ApmLogo height={30} className={'logo'}/>
@@ -863,9 +884,12 @@ export default function EditionComposer() {
           </Button>
         </>}
         {foundBug && <BugWarningButton foundBugDescription={foundBugDescription}/>}
+        <OverlayTrigger trigger="click" placement="bottom" overlay={settingsPopover} rootClose>
+          <Gear className={'icon-btn'} title={'Settings'} aria-label="Settings"/>
+        </OverlayTrigger>
       </div>
     </div>
-    <SplitPanels direction={'vertical'} className="panelContainer" dividerClass="divider"
+    <SplitPanels direction={layoutOrientation} className="panelContainer" dividerClass="divider"
                  dividerWidth={3}
                  outerMargin={10}>
       <TabPanel activeTabKey={activeTabPanelOne}

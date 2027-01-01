@@ -3,8 +3,9 @@ import './EditionComposer.css';
 import {StatusPage} from "@/ReactAPM/Components/StatusPage/StatusPage";
 import {useCallback, useContext, useEffect, useMemo, useRef, useState} from "react";
 import {Button, Spinner} from "react-bootstrap";
-import {Arrow90degLeft, Arrow90degRight, ArrowCounterclockwise, Save} from "react-bootstrap-icons";
+import {Arrow90degLeft, Arrow90degRight, ArrowCounterclockwise} from "react-bootstrap-icons";
 import {AppContext} from "@/ReactAPM/App";
+import ComposerSaveButton from "@/ReactAPM/Components/ComposerSaveButton";
 import {
   ColumnInformation,
   CtDataInterface,
@@ -494,6 +495,9 @@ export default function EditionComposer() {
   const canUndo = currentStateIndex > 0;
   const canRedo = currentStateIndex < historyItems.length - 1;
   const hasUnsavedChanges = history.getCurrentStateSignature() !== savedStateSignature;
+  const changes = history.getMinimalHistory(savedStateSignature, history.getCurrentStateSignature())
+    .filter(item => item.signature !== savedStateSignature)
+    .map(item => item.actionDescription);
   const canEdit = composerStatus === 'loaded' && !ctData.archived && !foundBug && !isActionInProgress;
   const undoTitle = canUndo ? `Undo ${historyItems[currentStateIndex].actionDescription}` : 'Undo';
   const redoTitle = canRedo ? `Redo ${historyItems[currentStateIndex + 1].actionDescription}` : 'Redo';
@@ -637,8 +641,11 @@ export default function EditionComposer() {
     }
   };
 
-  const handleOnClickSaveButton = () => {
-    console.log(`Save requested for edition ${ctData.tableId}`);
+  const handleOnClickSaveButton = (description: string) => {
+    if (!canEdit) {
+      return;
+    }
+    console.log(`Save requested for edition ${ctData.tableId}: ${description}`);
   };
 
   const onLineNumberingChange = (lineNumbering: MainTextIndexToLineMap) => {
@@ -848,10 +855,8 @@ export default function EditionComposer() {
                   }}>
             <Arrow90degRight/>
           </Button>
-          <Button aria-label="Save" title="Save edition changes"
-                  disabled={!canEdit || !hasUnsavedChanges} onClick={handleOnClickSaveButton}>
-            <Save/>
-          </Button>
+          <ComposerSaveButton changes={changes} executeSave={handleOnClickSaveButton}
+                              saveError={null} disabled={!canEdit}/>
           <Button aria-label="Reset" title="Reset to last saved version"
                   disabled={!canEdit || !hasUnsavedChanges} onClick={resetToSavedState}>
             <ArrowCounterclockwise/>

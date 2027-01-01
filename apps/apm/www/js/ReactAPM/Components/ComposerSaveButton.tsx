@@ -6,14 +6,14 @@ import {useRef, useState} from "react";
 import {nextTick} from "@/ReactAPM/ToolBox/NextTick";
 
 
-interface SaveButtonProps {
+interface ComposerSaveButtonProps {
   changes: string[],
   executeSave: (description: string) => void | Promise<void>,
   saveError: string | null,
   disabled?: boolean,
 }
 
-export default function MceComposerSaveButton({changes, executeSave, saveError, disabled = false}: SaveButtonProps) {
+export default function ComposerSaveButton({changes, executeSave, saveError, disabled = false}: ComposerSaveButtonProps) {
 
 
   const [saving, setSaving] = useState(false);

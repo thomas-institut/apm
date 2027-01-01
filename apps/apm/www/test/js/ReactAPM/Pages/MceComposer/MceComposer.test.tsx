@@ -162,7 +162,7 @@ vi.mock('@/ReactAPM/Pages/MceComposer/StandardizationPanel/StandardizationPanel'
   }
 }));
 
-vi.mock('@/ReactAPM/Pages/MceComposer/MceComposerSaveButton', () => ({
+vi.mock('@/ReactAPM/Components/ComposerSaveButton', () => ({
   default: ({executeSave, saveError, disabled}: {
     executeSave: (description: string) => Promise<void>,
     saveError: string | null,

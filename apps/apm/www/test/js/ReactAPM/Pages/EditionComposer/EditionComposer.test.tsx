@@ -193,16 +193,53 @@ vi.mock('@/ReactAPM/Components/PreviewPanel/PreviewPanel', () => ({
 }));
 vi.mock('react-bootstrap', () => {
   const Modal: any = ({show, children}: any) => show ? <div role="dialog">{children}</div> : null;
+  const FormControl = ({as, ...props}: any) => as === 'textarea' ? <textarea {...props}/> : <input {...props}/>;
+  const OverlayTrigger = ({children, overlay, show, trigger, onToggle, ...inheritedChildProps}: any) => {
+    const [uncontrolledShow, setUncontrolledShow] = React.useState(false);
+    const visible = show ?? uncontrolledShow;
+    const childProps = {...inheritedChildProps};
+    if (trigger?.includes('hover')) {
+      childProps.onMouseEnter = () => {
+        inheritedChildProps.onMouseEnter?.();
+        if (show === undefined) {
+          setUncontrolledShow(true);
+        }
+        onToggle?.(true);
+      };
+      childProps.onMouseLeave = () => {
+        inheritedChildProps.onMouseLeave?.();
+        if (show === undefined) {
+          setUncontrolledShow(false);
+        }
+        onToggle?.(false);
+      };
+    }
+    return <>{React.cloneElement(children, childProps)}{visible && overlay}</>;
+  };
   Modal.Header = ({children}: any) => <header>{children}</header>;
   Modal.Title = ({children}: any) => <h2>{children}</h2>;
   Modal.Body = ({children}: any) => <div>{children}</div>;
   Modal.Footer = ({children}: any) => <footer>{children}</footer>;
   return {
     Modal,
+    Form: {Control: FormControl},
+    OverlayTrigger,
     Spinner: () => <span data-testid="spinner"/>,
     Button: ({children, ...props}: any) => <button {...props}>{children}</button>,
   };
 });
+vi.mock('react-bootstrap/Popover', () => {
+  const Popover: any = ({children, className}: any) => <div className={className}>{children}</div>;
+  Popover.Header = ({children}: any) => <div>{children}</div>;
+  Popover.Body = ({children}: any) => <div>{children}</div>;
+  return {default: Popover};
+});
+vi.mock('react-bootstrap/Overlay', () => ({
+  default: ({children, show}: {children: React.ReactNode, show: boolean}) => show ? children : null,
+}));
+vi.mock('@/ReactAPM/ToolBox/NextTick', () => ({
+  nextTick: vi.fn().mockResolvedValue(undefined),
+}));
 
 // @ts-expect-error test-only global binding
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -260,6 +297,16 @@ describe('EditionComposer version changes', () => {
       <EditionComposer/>
     </AppContext.Provider>,
   );
+
+  const setDescriptionValue = (textarea: HTMLTextAreaElement, value: string) => {
+    const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+    valueSetter?.call(textarea, value);
+    textarea.dispatchEvent(new Event('input', {bubbles: true}));
+  };
+
+  const clickSaveIcon = (icon: HTMLElement) => {
+    icon.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+  };
 
   beforeEach(() => {
     mockRouteParams.id = '1';
@@ -338,6 +385,71 @@ describe('EditionComposer version changes', () => {
     expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith([]);
   });
 
+  it('confirms session changes before logging a save request', async () => {
+    const saveRequest = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await act(async () => renderComposer());
+
+    let saveIcon = container.querySelector<HTMLElement>('.icon-btn')!;
+    expect(saveIcon.className).toContain('disabled');
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="confirm-title-edit"]')!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    saveIcon = container.querySelector<HTMLElement>('.icon-btn')!;
+    expect(saveIcon.className).toContain('highlighted');
+    saveRequest.mockClear();
+    await act(async () => clickSaveIcon(saveIcon));
+    expect(container.querySelector('.save-confirmation-popover')).not.toBeNull();
+    expect((container.querySelector('textarea') as HTMLTextAreaElement).value).toBe("Update title to 'Edited title'");
+
+    const cancelButton = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent === 'Cancel')!;
+    await act(async () => cancelButton.click());
+    expect(saveRequest).not.toHaveBeenCalled();
+    expect(container.querySelector('.save-confirmation-popover')).toBeNull();
+
+    saveIcon = container.querySelector<HTMLElement>('.icon-btn')!;
+    await act(async () => clickSaveIcon(saveIcon));
+    const description = container.querySelector<HTMLTextAreaElement>('textarea')!;
+    setDescriptionValue(description, 'Reviewed title change for edition');
+    const saveButton = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent === 'Save')!;
+    await act(async () => {
+      saveButton.click();
+      await Promise.resolve();
+    });
+    expect(saveRequest).toHaveBeenCalledWith('Save requested for edition 1: Reviewed title change for edition');
+
+    saveIcon = container.querySelector<HTMLElement>('.icon-btn')!;
+    expect(saveIcon.className).toContain('highlighted');
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!.click());
+    expect(container.querySelector<HTMLElement>('.icon-btn')?.className).toContain('disabled');
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Redo"]')!.click());
+    expect(container.querySelector<HTMLElement>('.icon-btn')?.className).toContain('highlighted');
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Reset"]')!.click());
+    expect(container.querySelector<HTMLElement>('.icon-btn')?.className).toContain('disabled');
+  });
+
+  it('clears prior session changes when another version loads', async () => {
+    await act(async () => renderComposer());
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="confirm-title-edit"]')!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(container.querySelector<HTMLElement>('.icon-btn')?.className).toContain('highlighted');
+
+    await act(async () => {
+      mockRouteParams.version = 'v2';
+      renderComposer();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    expect(container.querySelector('[data-testid="edition-title"]')?.textContent).toBe('Edition 1 v2');
+    expect(container.querySelector<HTMLElement>('.icon-btn')?.className).toContain('disabled');
+  });
+
   it('keeps lemma selection scoped to the active apparatus panel', async () => {
     mockApparatuses.push(
       {type: 'critical', entries: []},
@@ -404,8 +516,7 @@ describe('EditionComposer version changes', () => {
     expect(container.querySelector('[data-testid="edition-title"]')?.textContent).toBe('Edition 2 v2');
   });
 
-  it('tracks title edits and supports undo, redo, save requests, and reset', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  it('tracks title edits and supports undo, redo, and reset', async () => {
     await act(async () => renderComposer());
 
     await act(async () => {
@@ -414,9 +525,6 @@ describe('EditionComposer version changes', () => {
     });
     expect(container.querySelector('[data-testid="edition-title"]')?.textContent).toBe('Edited title');
     expect(container.querySelector('[data-testid="session-state-1"]')?.textContent).toBe("Update title to 'Edited title'");
-
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Save"]')!.click());
-    expect(logSpy).toHaveBeenCalledWith('Save requested for edition 1');
 
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!.click());
     expect(container.querySelector('[data-testid="edition-title"]')?.textContent).toBe('Edition 1 v1');

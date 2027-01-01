@@ -6,7 +6,7 @@ import React, {cloneElement, useState} from 'react';
 import {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import MceComposerSaveButton from '@/ReactAPM/Pages/MceComposer/MceComposerSaveButton';
+import ComposerSaveButton from '@/ReactAPM/Components/ComposerSaveButton';
 
 vi.mock('react-bootstrap', () => {
   const Button = ({children, ...props}: any) => <button {...props}>{children}</button>;
@@ -83,7 +83,7 @@ const getButtonByText = (container: HTMLElement, text: string): HTMLButtonElemen
   return Array.from(container.querySelectorAll('button')).find((button) => button.textContent === text) as HTMLButtonElement;
 };
 
-describe('MceComposerSaveButton', () => {
+describe('ComposerSaveButton', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
@@ -95,7 +95,7 @@ describe('MceComposerSaveButton', () => {
     const root = createRoot(container);
 
     await act(async () => {
-      root.render(<MceComposerSaveButton changes={['Changed title', 'Changed paragraph']}
+      root.render(<ComposerSaveButton changes={['Changed title', 'Changed paragraph']}
                                       executeSave={executeSave}
                                       saveError={null}/>);
     });
@@ -154,7 +154,7 @@ describe('MceComposerSaveButton', () => {
     const root = createRoot(container);
 
     await act(async () => {
-      root.render(<MceComposerSaveButton changes={['Changed title']}
+      root.render(<ComposerSaveButton changes={['Changed title']}
                                       executeSave={executeSave}
                                       saveError={null}
                                       disabled={true}/>);

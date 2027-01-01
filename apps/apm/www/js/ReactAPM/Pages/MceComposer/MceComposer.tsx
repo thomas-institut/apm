@@ -18,7 +18,7 @@ import ChunksPanel from "@/ReactAPM/Pages/MceComposer/ChunksPanel/ChunksPanel";
 import EditableTextField from "@/ReactAPM/Components/EditableTextField";
 import {MceDataInterface} from "@/MceData/MceDataInterface";
 import {deepCopy} from "@/toolbox/Util";
-import MceComposerSaveButton from "@/ReactAPM/Pages/MceComposer/MceComposerSaveButton";
+import ComposerSaveButton from "@/ReactAPM/Components/ComposerSaveButton";
 import {StateHistory} from "@/ReactAPM/ToolBox/StateHistory/StateHistory";
 import {ChangeTitleAction} from "@/ReactAPM/Pages/MceComposer/Actions/ChangeTitleAction";
 import {DeleteChunkAction} from "@/ReactAPM/Pages/MceComposer/Actions/DeleteChunkAction";
@@ -1581,8 +1581,8 @@ export default function MceComposer() {
                                    }}/>}
 
     {!foundBug && <ComponentWithPending pending={saving}>
-      <MceComposerSaveButton changes={changes} executeSave={handleOnClickSaveButton}
-                             saveError={saveError} disabled={mceData.archived}/>
+      <ComposerSaveButton changes={changes} executeSave={handleOnClickSaveButton}
+                          saveError={saveError} disabled={mceData.archived}/>
     </ComponentWithPending>}
     {!foundBug && <ArrowCounterclockwise className={'icon-btn' + (changes.length > 0 ? ' highlighted' : ' disabled')}
                                          onClick={() => handleOnClickRevertChanges()}

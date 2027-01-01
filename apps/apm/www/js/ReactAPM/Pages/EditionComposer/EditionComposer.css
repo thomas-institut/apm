@@ -240,6 +240,26 @@
 
 }
 
+.ec-composer.expanded {
+    .header {
+        border-bottom: 1px solid #dddddd;
+        grid-template-columns: max-content max-content 1fr max-content;
+        gap: 1em;
+    }
+
+    .tab-name {
+        font-size: 1em;
+        font-weight: bold;
+    }
+
+    .expanded-tab-title-area {
+        display: flex;
+        flex-direction: row;
+        gap: 1em;
+        align-items: center;
+    }
+}
+
 div.status-done {
     color: green;
 }

@@ -83,8 +83,19 @@ vi.mock('@/Edition/EditionGenerator/CtDataEditionGenerator', () => ({
 }));
 
 vi.mock('@/ReactAPM/Components/PanelUI/PanelSpec', () => ({
-  panelsFromSpecs: (specs: {panel: string, key: string, content: React.ReactNode}[], panel: string) =>
-    specs.filter(spec => spec.panel === panel).map(spec => <div key={spec.key}>{spec.content}</div>),
+  panelsFromSpecs: (specs: {panel: string, key: string, title: string, tabDescription?: string,
+    tabClassName?: string, className?: string, expandable?: boolean, closable?: boolean,
+    content: React.ReactElement}[], panel: string) =>
+    specs.filter(spec => spec.panel === panel).map(spec => React.cloneElement(spec.content, {
+      key: spec.key,
+      tabKey: spec.key,
+      tabTitle: spec.title,
+      tabDescription: spec.tabDescription,
+      tabClassName: spec.tabClassName,
+      className: spec.className ?? '',
+      expandable: spec.expandable ?? false,
+      closable: spec.closable ?? false,
+    })),
 }));
 
 vi.mock('@/ReactAPM/Components/PanelUI/SplitPanels', () => ({
@@ -93,14 +104,33 @@ vi.mock('@/ReactAPM/Components/PanelUI/SplitPanels', () => ({
 }));
 
 vi.mock('@/ReactAPM/Components/PanelUI/TabPanel', () => ({
-  default: ({children, activeTabKey, onClickTab}: {children: React.ReactNode, activeTabKey: string, onClickTab?: (tabKey: string) => void}) =>
-    <div data-testid="tab-panel" data-active-tab={activeTabKey}>
+  default: ({children, activeTabKey, onClickTab, onClickExpand}: {
+    children: React.ReactNode,
+    activeTabKey: string | null,
+    onClickTab?: (tabKey: string) => void,
+    onClickExpand?: (tabKey: string) => void,
+  }) => {
+    const tabs = React.Children.toArray(children) as React.ReactElement<{
+      tabKey: string,
+      tabTitle: string,
+      expandable: boolean,
+    }>[];
+    const selectedTab = activeTabKey ?? tabs[0]?.props.tabKey;
+    return <div data-testid="tab-panel" data-active-tab={selectedTab}>
+      {tabs.map(tab => <div key={tab.props.tabKey} data-tab-key={tab.props.tabKey}
+                            data-expandable={tab.props.expandable}>
+        {tab.props.expandable && selectedTab === tab.props.tabKey &&
+          <button data-testid={`expand-${tab.props.tabKey}`} onClick={() => onClickExpand?.(tab.props.tabKey)}>
+            Expand {tab.props.tabTitle}
+          </button>}
+      </div>)}
       <button onClick={() => onClickTab?.('cTable')}>Select Collation</button>
       <button onClick={() => onClickTab?.('preview')}>Select Preview</button>
       <button className="apparatus-tab" onClick={() => onClickTab?.('apparatus-critical')}>Select Critical</button>
       <button className="apparatus-tab" onClick={() => onClickTab?.('apparatus-marginal')}>Select Marginal</button>
       {children}
-    </div>,
+    </div>;
+  },
 }));
 
 vi.mock('@/ReactAPM/Components/StatusPage/StatusPage', () => ({
@@ -138,14 +168,19 @@ vi.mock('@/ReactAPM/Components/BugWarningButton', () => ({
     <div data-testid="bug-warning">{foundBugDescription}</div>,
 }));
 vi.mock('@/ReactAPM/Pages/EditionComposer/MainTextPanel/MainTextPanel', () => ({
-  default: ({selectedTokenRange, apparatuses, activeApparatusIndex, sigla, canEdit, onHoverApparatusEntries}: {
+  default: ({selectedTokenRange, apparatuses, activeApparatusIndex, sigla, canEdit, onHoverApparatusEntries,
+    className, tabKey, mainText}: {
     selectedTokenRange?: {from: number, to: number} | null,
     apparatuses: {type: string, entries: never[]}[],
     activeApparatusIndex: number | null,
     sigla: string[],
     canEdit: boolean,
     onHoverApparatusEntries: (entries: {apparatusIndex: number, entryIndex: number}[] | null) => void,
-  }) => <>
+    className?: string,
+    tabKey?: string,
+    mainText: string,
+  }) => <div data-testid="main-text-panel" data-panel-class={className} data-tab-key={tabKey}
+            data-main-text={mainText}>
     <div data-testid="main-text-selection" data-from={selectedTokenRange?.from ?? ''}
          data-to={selectedTokenRange?.to ?? ''} data-can-edit={canEdit}
          data-apparatus-count={apparatuses.length} data-active-apparatus-index={activeApparatusIndex ?? ''}
@@ -153,7 +188,7 @@ vi.mock('@/ReactAPM/Pages/EditionComposer/MainTextPanel/MainTextPanel', () => ({
     <button data-testid="main-text-hover" onMouseEnter={() => onHoverApparatusEntries([
       {apparatusIndex: 0, entryIndex: 0}, {apparatusIndex: 1, entryIndex: 0}
     ])} onMouseLeave={() => onHoverApparatusEntries(null)}>Hover apparatus entries</button>
-  </>
+  </div>
 }));
 vi.mock('@/ReactAPM/Pages/EditionComposer/WitnessesPanel/WitnessesPanel', () => ({
   default: ({witnessUpdates, onRequestWitnessUpdate}: {
@@ -165,9 +200,13 @@ vi.mock('@/ReactAPM/Pages/EditionComposer/WitnessesPanel/WitnessesPanel', () => 
   </div>,
 }));
 vi.mock('@/ReactAPM/Pages/EditionComposer/CtPanel/CtPanel', () => ({
-  default: ({highlightedTokenRange}: {highlightedTokenRange?: {from: number, to: number} | null}) =>
+  default: ({highlightedTokenRange, className, tabKey}: {
+    highlightedTokenRange?: {from: number, to: number} | null,
+    className?: string,
+    tabKey?: string,
+  }) =>
     <div data-testid="ct-selection" data-from={highlightedTokenRange?.from ?? ''}
-         data-to={highlightedTokenRange?.to ?? ''}/>,
+         data-to={highlightedTokenRange?.to ?? ''} data-panel-class={className} data-tab-key={tabKey}/>,
 }));
 vi.mock('@/ReactAPM/Pages/EditionComposer/ApparatusPanel/ApparatusPanel', () => ({
   ApparatusPanel: ({apparatus, selectedLemmaIndex, hoveredEntryIndices = [], onSelectLemma}: {
@@ -354,9 +393,13 @@ describe('EditionComposer version changes', () => {
     expect(mockApiClient.checkWitnessUpdates).toHaveBeenLastCalledWith([]);
 
     const tabPanels = container.querySelectorAll<HTMLElement>('[data-testid="tab-panel"]');
+    const selectCollation = Array.from(tabPanels[0].querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent === 'Select Collation')!;
+    const selectPreview = Array.from(tabPanels[1].querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent === 'Select Preview')!;
     await act(async () => {
-      tabPanels[0].querySelector<HTMLButtonElement>('button')!.click();
-      tabPanels[1].querySelectorAll<HTMLButtonElement>('button')[1].click();
+      selectCollation.click();
+      selectPreview.click();
     });
     expect(tabPanels[0].dataset.activeTab).toBe('cTable');
     expect(tabPanels[1].dataset.activeTab).toBe('preview');
@@ -439,6 +482,110 @@ describe('EditionComposer version changes', () => {
     expect(container.querySelector('[data-testid="edition-title"]')?.textContent).toBe('Edition 1 v1');
     expect(container.querySelector('[data-testid="session-state-1"]')).toBeNull();
     expect(container.querySelector<HTMLElement>('.controls .icon-btn')?.className).toContain('disabled');
+  });
+
+  it('expands only Main Text and Collation and restores the split layout after collapse', async () => {
+    await act(async () => renderComposer());
+
+    const expandableTabs = container.querySelectorAll<HTMLElement>('[data-expandable="true"]');
+    expect(Array.from(expandableTabs).map(tab => tab.dataset.tabKey)).toEqual([
+      'mainText', 'cTable',
+    ]);
+    expect(container.querySelector('[data-testid="expand-mainText"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="expand-cTable"]')).toBeNull();
+
+    const settingsButton = container.querySelector<HTMLElement>('[aria-label="Settings"]')!;
+    await act(async () => settingsButton.dispatchEvent(new MouseEvent('click', {bubbles: true})));
+    await act(async () => container.querySelectorAll<HTMLElement>('.settings-popover .mt-option')[1].click());
+    await act(async () => settingsButton.dispatchEvent(new MouseEvent('click', {bubbles: true})));
+    expect(container.querySelector<HTMLElement>('[data-testid="split-panels"]')?.dataset.direction).toBe('horizontal');
+
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="expand-mainText"]')!.click());
+    expect(container.querySelector('.ec-composer')?.classList.contains('expanded')).toBe(true);
+    expect(container.querySelector('[data-testid="split-panels"]')).toBeNull();
+    expect(container.querySelector('.expanded-tab-title-area .tab-name')?.textContent).toBe('Main Text');
+    expect(container.querySelector('[data-testid="main-text-panel"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="ct-selection"]')).toBeNull();
+
+    await act(async () => container.querySelector<HTMLElement>('.expanded-tab-title-area .icon-btn')!
+      .dispatchEvent(new MouseEvent('click', {bubbles: true})));
+    expect(container.querySelector('.ec-composer')?.classList.contains('expanded')).toBe(false);
+    expect(container.querySelector<HTMLElement>('[data-testid="split-panels"]')?.dataset.direction).toBe('horizontal');
+    expect(container.querySelectorAll<HTMLElement>('[data-testid="tab-panel"]')[0].dataset.activeTab).toBe('mainText');
+
+    const selectCollation = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-testid="tab-panel"] button'))
+      .find(button => button.textContent === 'Select Collation')!;
+    await act(async () => selectCollation.click());
+    expect(container.querySelectorAll<HTMLElement>('[data-testid="tab-panel"]')[0].dataset.activeTab).toBe('cTable');
+    expect(container.querySelector('[data-testid="expand-cTable"]')).not.toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="expand-cTable"]')!.click());
+    expect(container.querySelector('.expanded-tab-title-area .tab-name')?.textContent).toBe('Collation');
+    expect(container.querySelector('[data-testid="ct-selection"]')?.dataset.panelClass).toBe('collation-table-panel');
+    expect(container.querySelector('[data-testid="main-text-panel"]')).toBeNull();
+
+    await act(async () => container.querySelector<HTMLElement>('.expanded-tab-title-area .icon-btn')!
+      .dispatchEvent(new MouseEvent('click', {bubbles: true})));
+    expect(container.querySelector<HTMLElement>('[data-testid="split-panels"]')?.dataset.direction).toBe('horizontal');
+    expect(container.querySelectorAll<HTMLElement>('[data-testid="tab-panel"]')[0].dataset.activeTab).toBe('cTable');
+  });
+
+  it('allows expanding Main Text for archived editions without enabling editing', async () => {
+    const result = makeResult(1, 'v1');
+    result.ctData.archived = true;
+    mockApiClient.getSingleChunkData.mockResolvedValue(result);
+    await act(async () => renderComposer());
+
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="expand-mainText"]')!.click());
+
+    expect(container.querySelector('.ec-composer')?.classList.contains('expanded')).toBe(true);
+    expect(container.querySelector('[data-testid="main-text-selection"]')?.getAttribute('data-can-edit')).toBe('false');
+  });
+
+  it('keeps undo and redo controls functional while a tab is expanded', async () => {
+    await act(async () => renderComposer());
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="confirm-title-edit"]')!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="expand-mainText"]')!.click());
+    expect(container.querySelector('[data-testid="main-text-panel"]')?.getAttribute('data-main-text')).toBe('Edited title');
+
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!.click());
+    expect(container.querySelector('[data-testid="main-text-panel"]')?.getAttribute('data-main-text')).toBe('Edition 1 v1');
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Redo"]')!.click());
+    expect(container.querySelector('[data-testid="main-text-panel"]')?.getAttribute('data-main-text')).toBe('Edited title');
+  });
+
+  it('preserves expanded view while loading another version and resets it for another edition', async () => {
+    let resolveNewVersion!: (result: MockEditionResponse) => void;
+    mockApiClient.getSingleChunkData.mockImplementation((tableId, version) => version === 'v2'
+      ? new Promise(resolve => {
+        resolveNewVersion = resolve;
+      })
+      : Promise.resolve(makeResult(tableId, version)));
+    await act(async () => renderComposer());
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="expand-mainText"]')!.click());
+
+    await act(async () => {
+      mockRouteParams.version = 'v2';
+      renderComposer();
+    });
+    expect(container.querySelector('.ec-composer')?.classList.contains('expanded')).toBe(true);
+    expect(container.querySelector('.version-loading')?.textContent).toContain('Loading data...');
+
+    await act(async () => resolveNewVersion(makeResult(1, 'v2')));
+    expect(container.querySelector('.ec-composer')?.classList.contains('expanded')).toBe(true);
+    expect(container.querySelector('.expanded-tab-title-area .title')?.textContent).toBe('Edition 1 v2');
+
+    await act(async () => {
+      mockRouteParams.id = '2';
+      mockRouteParams.version = 'v1';
+      renderComposer();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(container.querySelector('.ec-composer')?.classList.contains('expanded')).toBe(false);
+    expect(container.querySelector('[data-testid="split-panels"]')).not.toBeNull();
   });
 
   it('confirms session changes before logging a save request', async () => {

@@ -1,9 +1,16 @@
 import {useParams} from "react-router";
 import './EditionComposer.css';
 import {StatusPage} from "@/ReactAPM/Components/StatusPage/StatusPage";
-import {useCallback, useContext, useEffect, useMemo, useRef, useState} from "react";
+import {cloneElement, useCallback, useContext, useEffect, useMemo, useRef, useState} from "react";
 import {Button, OverlayTrigger, Popover, Spinner} from "react-bootstrap";
-import {Arrow90degLeft, Arrow90degRight, ArrowCounterclockwise, Gear} from "react-bootstrap-icons";
+import {
+  Arrow90degLeft,
+  Arrow90degRight,
+  ArrowCounterclockwise,
+  ArrowsAngleContract,
+  ChevronRight,
+  Gear
+} from "react-bootstrap-icons";
 import {AppContext} from "@/ReactAPM/App";
 import ComposerSaveButton from "@/ReactAPM/Components/ComposerSaveButton";
 import MultiToggle from "@/ReactAPM/Components/MultiToggle/MultiToggle";
@@ -650,6 +657,14 @@ export default function EditionComposer() {
     console.log(`Save requested for edition ${ctData.tableId}: ${description}`);
   };
 
+  const handleOnClickTabExpand = (tabKey: string) => {
+    setExpandedTab(tabKey);
+  };
+
+  const handleOnClickCollapseTab = () => {
+    setExpandedTab(null);
+  };
+
   const onLineNumberingChange = (lineNumbering: MainTextIndexToLineMap) => {
     setMainTextIndexToLineNumberMap(lineNumbering);
   };
@@ -680,6 +695,7 @@ export default function EditionComposer() {
       key: 'mainText',
       title: 'Main Text',
       tabDescription: 'Main text',
+      expandable: true,
       tabbable: true,
       content: <MainTextPanel mainText={edition.mainText} ctData={ctData}
                               apparatuses={edition.apparatuses}
@@ -701,6 +717,7 @@ export default function EditionComposer() {
       title: 'Collation',
       tabDescription: 'Collation table',
       className: 'collation-table-panel',
+      expandable: true,
       tabbable: true,
       content: <CtPanel ctData={ctData} mainText={edition.mainText} canEdit={canEdit}
                         apparatuses={edition.apparatuses.map((apparatus): CustomApparatusInterface => {
@@ -827,6 +844,10 @@ export default function EditionComposer() {
                          loadingNewVersion={composerStatus === 'loadingNewVersion'}/>
   });
 
+  const expandedTabSpec = expandedTab === null
+    ? null
+    : panelSpecs.find(spec => spec.key === expandedTab) ?? null;
+
   const settingsPopover = (
     <Popover id="settings-popover" className="settings-popover">
       <Popover.Header as="h3">Editor Settings</Popover.Header>
@@ -846,14 +867,24 @@ export default function EditionComposer() {
     </Popover>
   );
 
-  return (<div className="ec-composer">
+  return (<div className={'ec-composer' + (expandedTabSpec === null ? '' : ' expanded')}>
     <div className="header">
       <ApmLogo height={30} className={'logo'}/>
-      <EditableTextField className={'title'} editingClassName={'title editing'} text={ctData.title}
-                         disabled={!canEdit}
-                         validator={isTitleValid}
-                         onConfirm={updateTitle}/>
-      <span>{ctData.chunkId}</span>
+      {expandedTabSpec !== null
+        ? <div className={'expanded-tab-title-area'}>
+          <span className={'title'}>{ctData.title}</span>
+          <ChevronRight/>
+          <span className={'tab-name'}>{expandedTabSpec.title}</span>
+          <ArrowsAngleContract className={'icon-btn'} onClick={handleOnClickCollapseTab}
+                               title={'Click to collapse this tab'}/>
+        </div>
+        : <>
+          <EditableTextField className={'title'} editingClassName={'title editing'} text={ctData.title}
+                             disabled={!canEdit}
+                             validator={isTitleValid}
+                             onConfirm={updateTitle}/>
+          <span>{ctData.chunkId}</span>
+        </>}
       {/* Notification area: only one element must be active, otherwise the layout will break */}
       {composerStatus !== 'loadingNewVersion' && notificationsDiv}
       {composerStatus === 'loadingNewVersion' &&
@@ -889,22 +920,24 @@ export default function EditionComposer() {
         </OverlayTrigger>
       </div>
     </div>
-    <SplitPanels direction={layoutOrientation} className="panelContainer" dividerClass="divider"
-                 dividerWidth={3}
-                 outerMargin={10}>
-      <TabPanel activeTabKey={activeTabPanelOne}
-                onClickTab={(tabKey) => setActiveTabPanelOne(tabKey)}
-        // onClickExpand={handleOnClickTabExpand}
-                shimWidth={shimWidth}>
-        {panelsFromSpecs(panelSpecs, 'one')}
-      </TabPanel>
-      <TabPanel activeTabKey={activeTabPanelTwo}
-                onClickTab={(tabKey) => setActiveTabPanelTwo(tabKey)}
-        // onClickExpand={handleOnClickTabExpand}
-                shimWidth={shimWidth}>
-        {panelsFromSpecs(panelSpecs, 'two')}
-      </TabPanel>
-    </SplitPanels>
+    {expandedTabSpec !== null
+      ? cloneElement(expandedTabSpec.content, {className: expandedTabSpec.className ?? ''})
+      : <SplitPanels direction={layoutOrientation} className="panelContainer" dividerClass="divider"
+                     dividerWidth={3}
+                     outerMargin={10}>
+        <TabPanel activeTabKey={activeTabPanelOne}
+                  onClickTab={(tabKey) => setActiveTabPanelOne(tabKey)}
+                  onClickExpand={handleOnClickTabExpand}
+                  shimWidth={shimWidth}>
+          {panelsFromSpecs(panelSpecs, 'one')}
+        </TabPanel>
+        <TabPanel activeTabKey={activeTabPanelTwo}
+                  onClickTab={(tabKey) => setActiveTabPanelTwo(tabKey)}
+                  onClickExpand={handleOnClickTabExpand}
+                  shimWidth={shimWidth}>
+          {panelsFromSpecs(panelSpecs, 'two')}
+        </TabPanel>
+      </SplitPanels>}
     {witnessUpdateRequest !== null && <WitnessUpdateDialog
       key={`${witnessUpdateRequest.witnessIndex}-${witnessUpdateRequest.stateSignature}-${witnessUpdateRequest.updateStatus.updatedWitnessId}`}
       ctData={witnessUpdateRequest.ctData}
